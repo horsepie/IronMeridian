@@ -1,0 +1,58 @@
+# Iron Meridian Level v1
+# Test level for map editor
+width 40
+height 24
+tilesize 32
+
+# Border walls
+tile 4 0 0
+tile 4 1 0
+tile 4 2 0
+tile 4 3 0
+tile 4 39 0
+tile 4 38 0
+tile 4 37 0
+tile 4 36 0
+tile 4 0 23
+tile 4 1 23
+tile 4 2 23
+tile 4 3 23
+tile 4 39 23
+tile 4 38 23
+tile 4 37 23
+tile 4 36 23
+
+# Ground
+tile 2 5 22
+tile 2 6 22
+tile 2 7 22
+tile 2 8 22
+tile 2 9 22
+tile 2 10 22
+tile 2 11 22
+tile 2 12 22
+tile 2 13 22
+tile 2 14 22
+tile 2 15 22
+tile 2 16 22
+tile 2 17 22
+tile 2 18 22
+tile 2 19 22
+tile 2 20 22
+tile 2 21 22
+tile 2 22 22
+tile 2 23 22
+tile 2 24 22
+tile 2 25 22
+tile 2 26 22
+tile 2 27 22
+tile 2 28 22
+tile 2 29 22
+tile 2 30 22
+tile 2 31 22
+tile 2 32 22
+tile 2 33 22
+tile 2 34 22
+
+# Player start
+entity player 6 21

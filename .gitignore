@@ -1,0 +1,31 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.opensdf
+*.sdf
+
+# Build outputs
+x64/
+x86/
+Debug/
+Release/
+bin/
+obj/
+*.o
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.exp
+*.lib
+
+# Assets (large, regenerable)
+IronMeridian/assets/harbot_3000.zip
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor config
+.vscode/

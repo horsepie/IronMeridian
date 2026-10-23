@@ -1,0 +1,4 @@
+# SDL binaries: commit but treat as binary (no line-ending/diff normalization)
+SDL3/**/*.dll binary -text
+SDL3/**/*.lib binary -text
+SDL3/**/*.pdb binary -text
