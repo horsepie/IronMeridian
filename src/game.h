@@ -5,10 +5,21 @@
 #include <string>
 #include <vector>
 
-#include "game_object.h"
+#include "enemy.h"
+#include "entity.h"
+#include "particle.h"
+#include "pickup.h"
+#include "player.h"
+#include "pixelterrain.h"
+#include "projectile.h"
+#include "tilemap.h"
 
 #ifdef HAVE_SDL_TTF
 #include <SDL3_ttf/SDL_ttf.h>
+#endif
+
+#ifdef HAVE_SDL_IMAGE
+#include <SDL3_image/SDL_image.h>
 #endif
 
 class Game
@@ -27,29 +38,59 @@ private:
     void HandleEvents();
     void Update(float deltaTime);
     void Render();
-    void LoadConfig(const std::string& path);
+    void LoadConfig(const std::string& configPath);
+    void LoadLevel(const std::string& path);
+    void ResetLevel();
+    void UpdateCamera();
+    void RenderHUD();
 
     SDL_Window* window_ = nullptr;
     SDL_Renderer* renderer_ = nullptr;
 
     bool isRunning_ = false;
 
-    std::string title_ = "SDL3 Game Template";
-    int width_ = 800;
-    int height_ = 600;
+    std::string title_ = "Iron Meridian";
+    int width_ = 320;
+    int height_ = 240;
 
     std::string basePath_;
 
-    std::vector<std::unique_ptr<GameObject>> objects_;
+    std::unique_ptr<Player> player_;
+    std::vector<Enemy> enemies_;
+    std::vector<Projectile> projectiles_;
+    std::vector<Pickup> pickups_;
+    ParticleSystem particles_;
+
+    TileMap tileMap_;
+    PixelTerrain pixelTerrain_;
+
+    float cameraX_ = 0.0f;
+    float cameraY_ = 0.0f;
+    float shakeTimer_ = 0.0f;
+    float shakeMagnitude_ = 0.0f;
 
     enum class State
     {
-        Menu,
         Playing,
         Paused,
-        GameOver
+        GameOver,
+        Victory
     };
     State state_ = State::Playing;
+
+    int score_ = 0;
+    float gameTime_ = 0.0f;
+
+    // Input
+    float mouseX_ = 0.0f;
+    float mouseY_ = 0.0f;
+    bool mouseLeft_ = false;
+    bool mouseRight_ = false;
+    bool prevMouseLeft_ = false;
+    bool prevMouseRight_ = false;
+
+    struct Spawn { std::string type; float x; float y; };
+    std::vector<Spawn> spawns_;
 
 #ifdef HAVE_SDL_TTF
     TTF_Font* font_ = nullptr;

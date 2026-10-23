@@ -1,9 +1,11 @@
 #include "game.h"
+#include "file_manager.h"
 
 #include <SDL3/SDL.h>
-
-#include "file_manager.h"
-#include "player.h"
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <sstream>
 
 Game::Game() = default;
 
@@ -14,11 +16,6 @@ Game::~Game()
 
 bool Game::Initialize(const std::string& configPath)
 {
-    if (const char* path = SDL_GetBasePath())
-    {
-        basePath_ = path;
-    }
-
     LoadConfig(configPath);
 
     if (!SDL_Init(SDL_INIT_VIDEO))
@@ -35,6 +32,7 @@ bool Game::Initialize(const std::string& configPath)
         return false;
     }
 
+    SDL_SetHint("SDL_RENDER_SCALE_QUALITY", "nearest");
     renderer_ = SDL_CreateRenderer(window_, nullptr);
     if (renderer_ == nullptr)
     {
@@ -46,33 +44,28 @@ bool Game::Initialize(const std::string& configPath)
     }
 
     SDL_SetRenderVSync(renderer_, 1);
+    SDL_SetDefaultTextureScaleMode(renderer_, SDL_SCALEMODE_NEAREST);
+    SDL_SetRenderLogicalPresentation(renderer_, 320, 240, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+
 #ifdef HAVE_SDL_TTF
     if (TTF_Init())
     {
         const std::string fontPath = basePath_.empty() ? "assets/font.ttf" : basePath_ + "assets/font.ttf";
-        font_ = TTF_OpenFont(fontPath.c_str(), 24);
+        font_ = TTF_OpenFont(fontPath.c_str(), 18);
         if (font_ == nullptr)
         {
             SDL_Log("TTF_OpenFont failed: %s", SDL_GetError());
         }
     }
-    else
-    {
-        SDL_Log("TTF_Init failed: %s", SDL_GetError());
-    }
 #endif
-
-    auto player = std::make_unique<Player>(
-        static_cast<float>(width_) / 2.0f - 16.0f,
-        static_cast<float>(height_) / 2.0f - 16.0f,
-        width_, height_);
 
 #ifdef HAVE_SDL_IMAGE
-    const std::string texturePath = basePath_.empty() ? "assets/guy.png" : basePath_ + "assets/guy.png";
-    player->LoadTexture(renderer_, texturePath);
+    // Player texture loaded after level reset.
 #endif
 
-    objects_.push_back(std::move(player));
+    const std::string levelPath = basePath_.empty() ? "assets/level.txt" : basePath_ + "assets/level.txt";
+    LoadLevel(levelPath);
+    ResetLevel();
 
     isRunning_ = true;
     return true;
@@ -87,25 +80,18 @@ void Game::Run()
         const Uint64 now = SDL_GetTicks();
         float deltaTime = static_cast<float>(now - lastTicks) / 1000.0f;
         lastTicks = now;
-
-        // Cap delta time to avoid large jumps.
-        if (deltaTime > 0.1f)
-        {
-            deltaTime = 0.1f;
-        }
+        if (deltaTime > 0.1f) deltaTime = 0.1f;
 
         HandleEvents();
         Update(deltaTime);
         Render();
 
-        SDL_Delay(16);
+        SDL_Delay(1);
     }
 }
 
 void Game::Shutdown()
 {
-    objects_.clear();
-
 #ifdef HAVE_SDL_TTF
     if (font_ != nullptr)
     {
@@ -147,8 +133,35 @@ void Game::HandleEvents()
             }
             else if (event.key.key == SDLK_P)
             {
-                state_ = (state_ == State::Playing) ? State::Paused : State::Playing;
+                if (state_ == State::Playing) state_ = State::Paused;
+                else if (state_ == State::Paused) state_ = State::Playing;
             }
+            else if (event.key.key == SDLK_R)
+            {
+                if (state_ == State::GameOver || state_ == State::Victory)
+                {
+                    ResetLevel();
+                    state_ = State::Playing;
+                }
+            }
+        }
+        else if (event.type == SDL_EVENT_MOUSE_MOTION)
+        {
+            SDL_ConvertEventToRenderCoordinates(renderer_, &event);
+            mouseX_ = event.motion.x;
+            mouseY_ = event.motion.y;
+        }
+        else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+        {
+            SDL_ConvertEventToRenderCoordinates(renderer_, &event);
+            if (event.button.button == SDL_BUTTON_LEFT) mouseLeft_ = true;
+            if (event.button.button == SDL_BUTTON_RIGHT) mouseRight_ = true;
+        }
+        else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
+        {
+            SDL_ConvertEventToRenderCoordinates(renderer_, &event);
+            if (event.button.button == SDL_BUTTON_LEFT) mouseLeft_ = false;
+            if (event.button.button == SDL_BUTTON_RIGHT) mouseRight_ = false;
         }
     }
 }
@@ -160,83 +173,339 @@ void Game::Update(float deltaTime)
         return;
     }
 
+    gameTime_ += deltaTime;
+    if (shakeTimer_ > 0.0f) shakeTimer_ -= deltaTime;
+
     const bool* keys = SDL_GetKeyboardState(nullptr);
-    for (const auto& object : objects_)
+
+    if (player_ == nullptr || !player_->IsAlive())
     {
-        object->HandleInput(keys);
-        object->Update(deltaTime);
+        state_ = State::GameOver;
+        return;
     }
+
+    float aimX = mouseX_ + cameraX_;
+    float aimY = mouseY_ + cameraY_;
+
+    player_->HandleInput(keys, aimX, aimY, mouseLeft_, mouseRight_, deltaTime);
+
+    // Shooting
+    if (mouseLeft_)
+    {
+        player_->FirePrimary(projectiles_, aimX, aimY);
+        float pcx = player_->GetPosition().x + player_->GetSize().x / 2.0f;
+        float pcy = player_->GetPosition().y + player_->GetSize().y / 2.0f;
+        particles_.Spawn(pcx, pcy, 0, 0, 0.08f, 255, 240, 120, 4.0f);
+    }
+    if (mouseRight_)
+    {
+        player_->FireMissile(projectiles_, aimX, aimY);
+    }
+
+    player_->Update(deltaTime, pixelTerrain_, projectiles_);
+
+    // Enemies
+    Vec2 playerPos = player_->GetPosition();
+    playerPos.x += player_->GetSize().x / 2.0f;
+    playerPos.y += player_->GetSize().y / 2.0f;
+
+    for (auto& enemy : enemies_)
+    {
+        if (!enemy.IsAlive()) continue;
+        enemy.Update(deltaTime, playerPos, pixelTerrain_, projectiles_);
+    }
+
+    // Projectiles
+    for (auto& p : projectiles_)
+    {
+        if (!p.IsActive()) continue;
+        p.Update(deltaTime);
+
+        // World bounds
+        if (p.GetPosition().x < 0 || p.GetPosition().y < 0 ||
+            p.GetPosition().x > pixelTerrain_.GetPixelWidth() ||
+            p.GetPosition().y > pixelTerrain_.GetPixelHeight())
+        {
+            p.SetActive(false);
+            continue;
+        }
+
+        // Pixel terrain collision
+        SDL_FRect pb = p.GetBounds();
+        float cx = pb.x + pb.w / 2.0f;
+        float cy = pb.y + pb.h / 2.0f;
+        int tpx = static_cast<int>(cx / pixelTerrain_.GetScale());
+        int tpy = static_cast<int>(cy / pixelTerrain_.GetScale());
+        if (pixelTerrain_.IsSolid(tpx, tpy))
+        {
+            particles_.SpawnExplosion(cx, cy, 10);
+            pixelTerrain_.CarveCircle(static_cast<int>(cx), static_cast<int>(cy), 6);
+            shakeTimer_ = 0.12f;
+            shakeMagnitude_ = 4.0f;
+            score_ += 1;
+            p.SetActive(false);
+            continue;
+        }
+
+        // Entity collisions
+        if (p.IsFromPlayer())
+        {
+            for (auto& enemy : enemies_)
+            {
+                if (!enemy.IsAlive()) continue;
+                SDL_FRect eb = enemy.GetBounds();
+                SDL_FRect inter{};
+                if (SDL_GetRectIntersectionFloat(&pb, &eb, &inter))
+                {
+                    enemy.TakeDamage(p.GetDamage());
+                    p.SetActive(false);
+                    particles_.SpawnExplosion(pb.x, pb.y, 8);
+                    if (!enemy.IsAlive())
+                    {
+                        shakeTimer_ = 0.15f;
+                        shakeMagnitude_ = 5.0f;
+                        score_ += 50;
+                        // random pickup
+                        if (rand() % 3 == 0)
+                        {
+                            pickups_.emplace_back(PickupType::Health, enemy.GetPosition().x, enemy.GetPosition().y);
+                        }
+                        else if (rand() % 3 == 1)
+                        {
+                            pickups_.emplace_back(PickupType::Ammo, enemy.GetPosition().x, enemy.GetPosition().y);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        else
+        {
+            SDL_FRect playerBounds = player_->GetBounds();
+            SDL_FRect inter{};
+            if (SDL_GetRectIntersectionFloat(&pb, &playerBounds, &inter))
+            {
+                player_->TakeDamage(p.GetDamage());
+                p.SetActive(false);
+                particles_.SpawnExplosion(pb.x, pb.y, 6);
+            }
+        }
+    }
+
+    // Pickups
+    SDL_FRect playerBounds = player_->GetBounds();
+    for (auto& pk : pickups_)
+    {
+        if (!pk.IsActive()) continue;
+        pk.Update(deltaTime);
+        SDL_FRect pkBounds = pk.GetBounds();
+        SDL_FRect inter{};
+        if (SDL_GetRectIntersectionFloat(&playerBounds, &pkBounds, &inter))
+        {
+            switch (pk.GetType())
+            {
+                case PickupType::Health: player_->Heal(25); break;
+                case PickupType::Ammo: player_->AddAmmo(6); break;
+                case PickupType::Power: player_->PowerUpWeapon(); break;
+            }
+            pk.SetActive(false);
+            score_ += 10;
+        }
+    }
+
+    // Particles
+    particles_.Update(deltaTime, tileMap_);
+
+    // Cleanup inactive
+    enemies_.erase(std::remove_if(enemies_.begin(), enemies_.end(),
+                                 [](const Enemy& e) { return !e.IsAlive() && !e.IsActive(); }), enemies_.end());
+    // Enemy::IsAlive false sets active false; remove
+    enemies_.erase(std::remove_if(enemies_.begin(), enemies_.end(),
+                                 [](const Enemy& e) { return !e.IsActive(); }), enemies_.end());
+
+    projectiles_.erase(std::remove_if(projectiles_.begin(), projectiles_.end(),
+                                     [](const Projectile& p) { return !p.IsActive(); }), projectiles_.end());
+    pickups_.erase(std::remove_if(pickups_.begin(), pickups_.end(),
+                                 [](const Pickup& p) { return !p.IsActive(); }), pickups_.end());
+
+    UpdateCamera();
+
+    // Victory condition: no enemies and player near right end
+    bool bossAlive = false;
+    for (auto& e : enemies_) if (e.GetType() == EnemyType::Boss) bossAlive = true;
+    if (!bossAlive && enemies_.empty() && player_->GetPosition().x > pixelTerrain_.GetPixelWidth() - 200.0f)
+    {
+        state_ = State::Victory;
+    }
+}
+
+void Game::UpdateCamera()
+{
+    if (player_ == nullptr) return;
+
+    float targetX = player_->GetPosition().x + player_->GetSize().x / 2.0f - width_ / 2.0f;
+    float targetY = player_->GetPosition().y + player_->GetSize().y / 2.0f - height_ / 2.0f;
+
+    // Smooth follow
+    cameraX_ += (targetX - cameraX_) * 0.12f;
+    cameraY_ += (targetY - cameraY_) * 0.12f;
+
+    if (cameraX_ < 0) cameraX_ = 0;
+    if (cameraY_ < 0) cameraY_ = 0;
+    if (shakeTimer_ > 0.0f)
+    {
+        cameraX_ += (static_cast<float>(rand()) / RAND_MAX - 0.5f) * shakeMagnitude_;
+        cameraY_ += (static_cast<float>(rand()) / RAND_MAX - 0.5f) * shakeMagnitude_;
+    }
+
+    if (cameraX_ > pixelTerrain_.GetPixelWidth() - width_) cameraX_ = static_cast<float>(pixelTerrain_.GetPixelWidth() - width_);
+    if (cameraY_ > pixelTerrain_.GetPixelHeight() - height_) cameraY_ = static_cast<float>(pixelTerrain_.GetPixelHeight() - height_);
+    if (cameraX_ < 0) cameraX_ = 0;
+    if (cameraY_ < 0) cameraY_ = 0;
 }
 
 void Game::Render()
 {
-    SDL_SetRenderDrawColor(renderer_, 24, 24, 32, 255);
+    SDL_SetRenderDrawColor(renderer_, 18, 22, 30, 255);
     SDL_RenderClear(renderer_);
 
-    for (const auto& object : objects_)
-    {
-        object->Render(renderer_);
-    }
+    pixelTerrain_.Render(renderer_, cameraX_, cameraY_);
 
-#ifdef HAVE_SDL_TTF
-    if (font_ != nullptr)
-    {
-        const char* lines[] = {"SDL3 Game Template", "WASD: move   P: pause   ESC: quit"};
-        float y = 10.0f;
-        SDL_Color color{230, 230, 230, 255};
-        for (const char* line : lines)
-        {
-            SDL_Surface* surface = TTF_RenderText_Blended(font_, line, 0, color);
-            if (surface != nullptr)
-            {
-                SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer_, surface);
-                if (texture != nullptr)
-                {
-                    SDL_FRect destination{10.0f, y,
-                                          static_cast<float>(surface->w),
-                                          static_cast<float>(surface->h)};
-                    SDL_RenderTexture(renderer_, texture, nullptr, &destination);
-                    SDL_DestroyTexture(texture);
-                }
-                SDL_DestroySurface(surface);
-            }
-            y += 24.0f;
-        }
-    }
-#endif
+    for (auto& pk : pickups_) pk.Render(renderer_, cameraX_, cameraY_);
+    for (auto& e : enemies_) e.Render(renderer_, cameraX_, cameraY_);
+    for (auto& p : projectiles_) p.Render(renderer_, cameraX_, cameraY_);
+    if (player_) player_->Render(renderer_, cameraX_, cameraY_);
+    particles_.Render(renderer_, cameraX_, cameraY_);
+
+    RenderHUD();
 
     if (state_ == State::Paused)
     {
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 150);
-        SDL_FRect overlay{0.0f, 0.0f, static_cast<float>(width_), static_cast<float>(height_)};
+        SDL_FRect overlay{0, 0, static_cast<float>(width_), static_cast<float>(height_)};
         SDL_RenderFillRect(renderer_, &overlay);
-
 #ifdef HAVE_SDL_TTF
-        if (font_ != nullptr)
+        if (font_)
         {
-            SDL_Color color{255, 255, 255, 255};
-            SDL_Surface* surface = TTF_RenderText_Blended(font_, "Paused", 0, color);
-            if (surface != nullptr)
+            SDL_Color c{255, 255, 255, 255};
+            SDL_Surface* s = TTF_RenderText_Blended(font_, "PAUSED", 0, c);
+            if (s)
             {
-                SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer_, surface);
-                if (texture != nullptr)
+                SDL_Texture* t = SDL_CreateTextureFromSurface(renderer_, s);
+                if (t)
                 {
-                    SDL_FRect destination{
-                        (static_cast<float>(width_) - static_cast<float>(surface->w)) / 2.0f,
-                        (static_cast<float>(height_) - static_cast<float>(surface->h)) / 2.0f,
-                        static_cast<float>(surface->w),
-                        static_cast<float>(surface->h)};
-                    SDL_RenderTexture(renderer_, texture, nullptr, &destination);
-                    SDL_DestroyTexture(texture);
+                    SDL_FRect d{(width_ - s->w) / 2.0f, (height_ - s->h) / 2.0f, (float)s->w, (float)s->h};
+                    SDL_RenderTexture(renderer_, t, nullptr, &d);
+                    SDL_DestroyTexture(t);
                 }
-                SDL_DestroySurface(surface);
+                SDL_DestroySurface(s);
             }
         }
 #endif
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
+    }
+
+    if (state_ == State::GameOver)
+    {
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 180);
+        SDL_FRect overlay{0, 0, static_cast<float>(width_), static_cast<float>(height_)};
+        SDL_RenderFillRect(renderer_, &overlay);
+#ifdef HAVE_SDL_TTF
+        if (font_)
+        {
+            SDL_Color c{255, 80, 80, 255};
+            SDL_Surface* s = TTF_RenderText_Blended(font_, "GAME OVER - Press R to restart", 0, c);
+            if (s)
+            {
+                SDL_Texture* t = SDL_CreateTextureFromSurface(renderer_, s);
+                if (t)
+                {
+                    SDL_FRect d{(width_ - s->w) / 2.0f, (height_ - s->h) / 2.0f, (float)s->w, (float)s->h};
+                    SDL_RenderTexture(renderer_, t, nullptr, &d);
+                    SDL_DestroyTexture(t);
+                }
+                SDL_DestroySurface(s);
+            }
+        }
+#endif
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
+    }
+
+    if (state_ == State::Victory)
+    {
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 180);
+        SDL_FRect overlay{0, 0, static_cast<float>(width_), static_cast<float>(height_)};
+        SDL_RenderFillRect(renderer_, &overlay);
+#ifdef HAVE_SDL_TTF
+        if (font_)
+        {
+            SDL_Color c{120, 240, 120, 255};
+            SDL_Surface* s = TTF_RenderText_Blended(font_, "MISSION COMPLETE - Press R to replay", 0, c);
+            if (s)
+            {
+                SDL_Texture* t = SDL_CreateTextureFromSurface(renderer_, s);
+                if (t)
+                {
+                    SDL_FRect d{(width_ - s->w) / 2.0f, (height_ - s->h) / 2.0f, (float)s->w, (float)s->h};
+                    SDL_RenderTexture(renderer_, t, nullptr, &d);
+                    SDL_DestroyTexture(t);
+                }
+                SDL_DestroySurface(s);
+            }
+        }
+#endif
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
     }
 
     SDL_RenderPresent(renderer_);
+}
+
+void Game::RenderHUD()
+{
+    if (player_ == nullptr) return;
+
+    // Health bar
+    float ratio = static_cast<float>(player_->GetHealth()) / static_cast<float>(player_->GetMaxHealth());
+    SDL_FRect bg{10, 10, 200, 16};
+    SDL_SetRenderDrawColor(renderer_, 40, 40, 40, 255);
+    SDL_RenderFillRect(renderer_, &bg);
+    SDL_FRect fg{10, 10, 200 * ratio, 16};
+    SDL_SetRenderDrawColor(renderer_, 80, 220, 120, 255);
+    SDL_RenderFillRect(renderer_, &fg);
+
+    // Fuel bar
+    SDL_FRect fbg{10, 30, 200, 10};
+    SDL_SetRenderDrawColor(renderer_, 40, 40, 40, 255);
+    SDL_RenderFillRect(renderer_, &fbg);
+    SDL_FRect ffg{10, 30, 200 * (player_->GetFuel() / 100.0f), 10};
+    SDL_SetRenderDrawColor(renderer_, 120, 180, 255, 255);
+    SDL_RenderFillRect(renderer_, &ffg);
+
+#ifdef HAVE_SDL_TTF
+    if (font_)
+    {
+        char buf[128];
+        std::snprintf(buf, sizeof(buf), "Score: %d   Ammo: %d   Weapon: %s",
+                      score_, player_->GetAmmo(),
+                      player_->GetWeapon() == 0 ? "Vulcan" : (player_->GetWeapon() == 1 ? "Laser" : "Punch"));
+        SDL_Color c{230, 230, 230, 255};
+        SDL_Surface* s = TTF_RenderText_Blended(font_, buf, 0, c);
+        if (s)
+        {
+            SDL_Texture* t = SDL_CreateTextureFromSurface(renderer_, s);
+            if (t)
+            {
+                SDL_FRect d{10, 46, (float)s->w, (float)s->h};
+                SDL_RenderTexture(renderer_, t, nullptr, &d);
+                SDL_DestroyTexture(t);
+            }
+            SDL_DestroySurface(s);
+        }
+    }
+#endif
 }
 
 void Game::LoadConfig(const std::string& path)
@@ -247,49 +516,123 @@ void Game::LoadConfig(const std::string& path)
         resolvedPath = basePath_ + path;
     }
 
-    const auto values = FileManager::ReadKeyValueFile(resolvedPath);
-    if (values.empty())
+    // basePath_ may not be set yet if called before SDL_Init; set it here too.
+    if (basePath_.empty())
     {
-        return;
+        if (const char* p = SDL_GetBasePath())
+        {
+            basePath_ = p;
+        }
     }
 
+    auto values = FileManager::ReadKeyValueFile(resolvedPath);
+    if (values.empty()) return;
+
     const auto titleIt = values.find("title");
-    if (titleIt != values.end() && !titleIt->second.empty())
-    {
-        title_ = titleIt->second;
-    }
+    if (titleIt != values.end() && !titleIt->second.empty()) title_ = titleIt->second;
 
     const auto widthIt = values.find("width");
     if (widthIt != values.end())
     {
-        try
-        {
-            const int parsed = std::stoi(widthIt->second);
-            if (parsed > 0)
-            {
-                width_ = parsed;
-            }
-        }
-        catch (...)
-        {
-            // Keep default width on parse failure.
-        }
+        try { int v = std::stoi(widthIt->second); if (v > 0) width_ = v; } catch (...) {}
     }
-
     const auto heightIt = values.find("height");
     if (heightIt != values.end())
     {
-        try
+        try { int v = std::stoi(heightIt->second); if (v > 0) height_ = v; } catch (...) {}
+    }
+}
+
+void Game::LoadLevel(const std::string& path)
+{
+    std::string resolvedPath = path;
+    if (!basePath_.empty() && !path.empty() && path[0] != '/' && !(path.size() > 1 && path[1] == ':'))
+    {
+        resolvedPath = basePath_ + path;
+    }
+
+    tileMap_.LoadFromFile(resolvedPath);
+    pixelTerrain_.InitFromTileMap(tileMap_, renderer_);
+
+    // Parse spawns
+    spawns_.clear();
+    std::ifstream file(resolvedPath);
+    std::string line;
+    bool inSpawns = false;
+    while (std::getline(file, line))
+    {
+        if (line == "spawns:")
         {
-            const int parsed = std::stoi(heightIt->second);
-            if (parsed > 0)
-            {
-                height_ = parsed;
-            }
+            inSpawns = true;
+            continue;
         }
-        catch (...)
+        if (!inSpawns || line.empty()) continue;
+
+        std::istringstream iss(line);
+        Spawn sp;
+        iss >> sp.type >> sp.x >> sp.y;
+        spawns_.push_back(sp);
+    }
+}
+
+void Game::ResetLevel()
+{
+    enemies_.clear();
+    projectiles_.clear();
+    pickups_.clear();
+    particles_ = ParticleSystem();
+
+    // Player spawn
+    float px = 2.0f * tileMap_.GetTileSize();
+    float py = 18.0f * tileMap_.GetTileSize();
+    for (auto& sp : spawns_)
+    {
+        if (sp.type == "player")
         {
-            // Keep default height on parse failure.
+            px = sp.x * tileMap_.GetTileSize();
+            py = sp.y * tileMap_.GetTileSize();
         }
     }
+    player_ = std::make_unique<Player>(px, py, width_, height_);
+
+#ifdef HAVE_SDL_IMAGE
+    const std::string texturePath = basePath_.empty() ? "assets/player.png" : basePath_ + "assets/player.png";
+    player_->LoadTexture(renderer_, texturePath);
+#endif
+
+    // Enemies
+    for (auto& sp : spawns_)
+    {
+        if (sp.type.rfind("enemy_", 0) == 0)
+        {
+            std::string t = sp.type.substr(6);
+            EnemyType et = EnemyType::Soldier;
+            if (t == "turret") et = EnemyType::Turret;
+            else if (t == "drone") et = EnemyType::Drone;
+            else if (t == "tank") et = EnemyType::Tank;
+            else if (t == "boss") et = EnemyType::Boss;
+            enemies_.emplace_back(et, sp.x * tileMap_.GetTileSize(), sp.y * tileMap_.GetTileSize());
+            Enemy& e = enemies_.back();
+            std::string sprite = "assets/enemy.png";
+            if (et == EnemyType::Tank) sprite = "assets/tank.png";
+            else if (et == EnemyType::Drone) sprite = "assets/drone.png";
+            else if (et == EnemyType::Boss) sprite = "assets/boss.png";
+            const std::string path = basePath_.empty() ? sprite : basePath_ + sprite;
+            e.LoadTexture(renderer_, path);
+        }
+        else if (sp.type.rfind("pickup_", 0) == 0)
+        {
+            std::string t = sp.type.substr(7);
+            PickupType pt = PickupType::Health;
+            if (t == "ammo") pt = PickupType::Ammo;
+            else if (t == "power") pt = PickupType::Power;
+            pickups_.emplace_back(pt, sp.x * tileMap_.GetTileSize(), sp.y * tileMap_.GetTileSize());
+        }
+    }
+
+    cameraX_ = 0;
+    cameraY_ = 0;
+    score_ = 0;
+    gameTime_ = 0;
+    state_ = State::Playing;
 }

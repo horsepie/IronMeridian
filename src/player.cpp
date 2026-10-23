@@ -1,14 +1,17 @@
 #include "player.h"
 
 #include <SDL3/SDL.h>
+#include <cmath>
 
 Player::Player(float x, float y, int screenWidth, int screenHeight)
     : screenWidth_(screenWidth), screenHeight_(screenHeight)
 {
-    x_ = x;
-    y_ = y;
-    width_ = 32.0f;
-    height_ = 32.0f;
+    position_.x = x;
+    position_.y = y;
+    size_.x = 28.0f;
+    size_.y = 36.0f;
+    health_ = 100;
+    maxHealth_ = 100;
 }
 
 Player::~Player()
@@ -29,27 +32,24 @@ bool Player::LoadTexture(SDL_Renderer* renderer, const std::string& path)
     {
         return false;
     }
-
     SDL_Texture* loaded = IMG_LoadTexture(renderer, path.c_str());
     if (loaded == nullptr)
     {
-        SDL_Log("IMG_LoadTexture failed: %s", SDL_GetError());
         return false;
     }
-
     if (texture_ != nullptr)
     {
         SDL_DestroyTexture(texture_);
     }
     texture_ = loaded;
-
-    float w = 0.0f;
-    float h = 0.0f;
+    SDL_SetTextureScaleMode(texture_, SDL_SCALEMODE_NEAREST);
+    float w = 0.0f, h = 0.0f;
     SDL_GetTextureSize(texture_, &w, &h);
     if (w > 0.0f && h > 0.0f)
     {
-        width_ = w;
-        height_ = h;
+        frameWidth_ = static_cast<int>(w) / frameCount_;
+        size_.x = static_cast<float>(frameWidth_);
+        size_.y = h;
     }
     return true;
 #else
@@ -59,65 +59,323 @@ bool Player::LoadTexture(SDL_Renderer* renderer, const std::string& path)
 #endif
 }
 
-void Player::HandleInput(const bool* keys)
+static bool PixelsSolid(PixelTerrain& terrain, const SDL_FRect& bounds)
 {
-    velocityX_ = 0.0f;
-    velocityY_ = 0.0f;
+    return terrain.RectSolid(bounds.x, bounds.y, bounds.w, bounds.h);
+}
 
-    if (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP])
-    {
-        velocityY_ -= speed_;
-    }
-    if (keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN])
-    {
-        velocityY_ += speed_;
-    }
+void Player::HandleInput(const bool* keys, float aimX, float aimY, bool shoot, bool altShoot, float deltaTime)
+{
+    (void)deltaTime;
+
+    aimX_ = aimX;
+    aimY_ = aimY;
+
+    // Horizontal input
+    float inputX = 0.0f;
     if (keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT])
     {
-        velocityX_ -= speed_;
+        inputX -= 1.0f;
     }
     if (keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT])
     {
-        velocityX_ += speed_;
+        inputX += 1.0f;
     }
+
+    float targetSpeed = inputX * maxSpeed_;
+    if (shielding_)
+    {
+        targetSpeed *= 0.4f;
+    }
+
+    if (inputX != 0.0f)
+    {
+        velocity_.x += (targetSpeed > velocity_.x ? accel_ : -accel_) * 0.016f;
+        if ((targetSpeed > 0 && velocity_.x > targetSpeed) || (targetSpeed < 0 && velocity_.x < targetSpeed))
+        {
+            velocity_.x = targetSpeed;
+        }
+    }
+    else
+    {
+        if (velocity_.x > 0)
+        {
+            velocity_.x -= friction_ * 0.016f;
+            if (velocity_.x < 0) velocity_.x = 0;
+        }
+        else if (velocity_.x < 0)
+        {
+            velocity_.x += friction_ * 0.016f;
+            if (velocity_.x > 0) velocity_.x = 0;
+        }
+    }
+
+    // Dash
+    dashCooldown_ -= 0.016f;
+    if (dashTimer_ > 0.0f)
+    {
+        dashTimer_ -= 0.016f;
+    }
+
+    if ((keys[SDL_SCANCODE_SPACE]) && dashCooldown_ <= 0.0f && dashTimer_ <= 0.0f)
+    {
+        float dir = (inputX != 0.0f) ? inputX : ((aimX_ > position_.x) ? 1.0f : -1.0f);
+        dashTimer_ = 0.18f;
+        dashCooldown_ = 0.7f;
+        velocity_.x = dir * maxSpeed_ * 2.2f;
+        velocity_.y = 0.0f;
+    }
+
+    // Jump
+    if ((keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]) && grounded_)
+    {
+        velocity_.y = -jumpSpeed_;
+        grounded_ = false;
+    }
+
+    // Shield
+    shielding_ = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
+
+    // Weapon select
+    if (keys[SDL_SCANCODE_1]) weapon_ = 0;
+    if (keys[SDL_SCANCODE_2]) weapon_ = 1;
+    if (keys[SDL_SCANCODE_3]) weapon_ = 2;
+
+    // Cooldowns
+    shootCooldown_ -= 0.016f;
+    punchCooldown_ -= 0.016f;
+
+    // Shooting handled in Update with projectile list
+    (void)shoot;
+    (void)altShoot;
 }
 
-void Player::Update(float deltaTime)
+void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projectile>& projectiles)
 {
-    x_ += velocityX_ * deltaTime;
-    y_ += velocityY_ * deltaTime;
+    if (health_ <= 0)
+    {
+        return;
+    }
 
-    // Clamp to window bounds.
-    if (x_ < 0.0f)
+    // Horizontal movement integration
+    position_.x += velocity_.x * deltaTime;
+
+    SDL_FRect bounds = GetBounds();
+    if (PixelsSolid(terrain, bounds))
     {
-        x_ = 0.0f;
+        // revert
+        position_.x -= velocity_.x * deltaTime;
+        velocity_.x = 0.0f;
     }
-    if (y_ < 0.0f)
+
+    // Vertical
+    bool hovering = false;
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    if (!grounded_ && (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]) && fuel_ > 0.0f)
     {
-        y_ = 0.0f;
+        hovering = true;
+        fuel_ -= 40.0f * deltaTime;
+        if (fuel_ < 0.0f) fuel_ = 0.0f;
     }
-    if (x_ + width_ > static_cast<float>(screenWidth_))
+
+    float grav = hovering ? hoverGravity_ : gravity_;
+    velocity_.y += grav * deltaTime;
+    if (velocity_.y > 600.0f) velocity_.y = 600.0f;
+
+    position_.y += velocity_.y * deltaTime;
+    bounds = GetBounds();
+    if (PixelsSolid(terrain, bounds))
     {
-        x_ = static_cast<float>(screenWidth_) - width_;
+        if (velocity_.y > 0.0f)
+        {
+            grounded_ = true;
+        }
+        position_.y -= velocity_.y * deltaTime;
+        velocity_.y = 0.0f;
     }
-    if (y_ + height_ > static_cast<float>(screenHeight_))
+    else
     {
-        y_ = static_cast<float>(screenHeight_) - height_;
+        grounded_ = false;
     }
+
+    // Fuel regen
+    if (grounded_)
+    {
+        fuel_ += 30.0f * deltaTime;
+        if (fuel_ > maxFuel_) fuel_ = maxFuel_;
+    }
+
+    // World bounds
+    if (position_.x < 0) position_.x = 0;
+    if (position_.y < 0) position_.y = 0;
+
+    // Animation
+    frameTimer_ += deltaTime;
+    bool moving = std::fabs(velocity_.x) > 10.0f || std::fabs(velocity_.y) > 10.0f;
+    if (moving)
+    {
+        if (frameTimer_ > 0.12f)
+        {
+            frameTimer_ = 0.0f;
+            frame_ = (frame_ + 1) % 3;
+        }
+    }
+    else
+    {
+        frame_ = 0;
+        frameTimer_ = 0.0f;
+    }
+
+    // Invuln
+    if (invuln_ > 0.0f)
+    {
+        invuln_ -= deltaTime;
+    }
+
+    // Dash timer friction override handled in handle input
+
+    // Shooting
+    // We need shoot state; stored? We'll handle via separate method? For simplicity, auto-fire if mouse held? 
+    // We'll implement in Game by calling Fire methods when clicked. Here cooldowns only.
 }
 
-void Player::Render(SDL_Renderer* renderer) const
+void Player::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
 {
+    SDL_FRect rect{position_.x - cameraX, position_.y - cameraY, size_.x, size_.y};
+
 #ifdef HAVE_SDL_IMAGE
     if (texture_ != nullptr)
     {
-        SDL_FRect rect{x_, y_, width_, height_};
-        SDL_RenderTexture(renderer, texture_, nullptr, &rect);
+        SDL_FRect src{static_cast<float>(frame_ * frameWidth_), 0.0f,
+                     static_cast<float>(frameWidth_), size_.y};
+        SDL_RenderTexture(renderer, texture_, &src, &rect);
+    }
+    else
+#endif
+    {
+        if (invuln_ > 0.0f && static_cast<int>(invuln_ * 10) % 2 == 0)
+        {
+            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+        }
+        else
+        {
+            SDL_SetRenderDrawColor(renderer, 60, 180, 220, 255);
+        }
+        SDL_RenderFillRect(renderer, &rect);
+    }
+
+    // Shield
+    if (shielding_)
+    {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 120, 200, 255, 120);
+        SDL_FRect shieldRect{rect.x - 6, rect.y - 6, rect.w + 12, rect.h + 12};
+        SDL_RenderRect(renderer, &shieldRect);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    }
+
+    // Aim line
+    float cx = position_.x + size_.x / 2.0f - cameraX;
+    float cy = position_.y + size_.y / 2.0f - cameraY;
+    float dx = aimX_ - (position_.x + size_.x / 2.0f);
+    float dy = aimY_ - (position_.y + size_.y / 2.0f);
+    float len = std::sqrt(dx * dx + dy * dy);
+    if (len > 0.0f)
+    {
+        dx /= len;
+        dy /= len;
+        SDL_SetRenderDrawColor(renderer, 255, 255, 100, 200);
+        SDL_RenderLine(renderer, cx, cy, cx + dx * 30.0f, cy + dy * 30.0f);
+    }
+}
+
+void Player::TakeDamage(int amount)
+{
+    if (invuln_ > 0.0f || shielding_)
+    {
         return;
     }
-#endif
-
-    SDL_FRect rect{x_, y_, width_, height_};
-    SDL_SetRenderDrawColor(renderer, 80, 200, 120, 255);
-    SDL_RenderFillRect(renderer, &rect);
+    health_ -= amount;
+    if (health_ < 0) health_ = 0;
+    invuln_ = 0.8f;
 }
+
+void Player::Heal(int amount)
+{
+    health_ += amount;
+    if (health_ > maxHealth_) health_ = maxHealth_;
+}
+
+void Player::AddAmmo(int amount)
+{
+    ammo_ += amount;
+    if (ammo_ > maxAmmo_) ammo_ = maxAmmo_;
+}
+
+void Player::PowerUpWeapon()
+{
+    if (weaponLevel_ < 3) weaponLevel_++;
+}
+
+void Player::FirePrimary(std::vector<Projectile>& projectiles, float aimX, float aimY)
+{
+    if (shootCooldown_ > 0.0f) return;
+
+    float cx = position_.x + size_.x / 2.0f;
+    float cy = position_.y + size_.y / 2.0f;
+    float dx = aimX - cx;
+    float dy = aimY - cy;
+    float len = std::sqrt(dx * dx + dy * dy);
+    if (len <= 0.0f) return;
+    dx /= len;
+    dy /= len;
+
+    if (weapon_ == 0)
+    {
+        shootCooldown_ = 0.18f;
+        float speed = 480.0f + weaponLevel_ * 40.0f;
+        int dmg = 4 + weaponLevel_ * 2;
+        int bullets = weaponLevel_;
+        for (int i = 0; i < bullets; ++i)
+        {
+            float spread = (i - (bullets - 1) / 2.0f) * 0.08f;
+            float a = std::atan2(dy, dx) + spread;
+            projectiles.emplace_back(cx, cy, std::cos(a) * speed, std::sin(a) * speed, dmg, true, ProjectileType::Bullet);
+        }
+    }
+    else if (weapon_ == 1)
+    {
+        shootCooldown_ = 0.05f;
+        float speed = 700.0f;
+        projectiles.emplace_back(cx, cy, dx * speed, dy * speed, 2, true, ProjectileType::Laser);
+    }
+    else if (weapon_ == 2)
+    {
+        if (punchCooldown_ > 0.0f) return;
+        punchCooldown_ = 0.45f;
+        shootCooldown_ = 0.45f;
+        // punch as short-range projectile
+        projectiles.emplace_back(cx + dx * 20.0f, cy + dy * 20.0f, dx * 120.0f, dy * 120.0f, 25 + weaponLevel_ * 10, true, ProjectileType::Bullet);
+    }
+}
+
+void Player::FireMissile(std::vector<Projectile>& projectiles, float aimX, float aimY)
+{
+    if (ammo_ <= 0) return;
+    if (shootCooldown_ > 0.0f) return;
+
+    ammo_--;
+    shootCooldown_ = 0.35f;
+
+    float cx = position_.x + size_.x / 2.0f;
+    float cy = position_.y + size_.y / 2.0f;
+    float dx = aimX - cx;
+    float dy = aimY - cy;
+    float len = std::sqrt(dx * dx + dy * dy);
+    if (len <= 0.0f) return;
+    dx /= len;
+    dy /= len;
+
+    projectiles.emplace_back(cx, cy, dx * 360.0f, dy * 360.0f, 20, true, ProjectileType::Missile);
+}
+

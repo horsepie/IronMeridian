@@ -1,3 +1,3 @@
-title=SDL3 Game Template
-width=800
-height=600
+title=Iron Meridian
+width=320
+height=240

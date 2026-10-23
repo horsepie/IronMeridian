@@ -1,30 +1,80 @@
 #pragma once
 
-#include "game_object.h"
+#include <SDL3/SDL.h>
 #include <string>
+#include <vector>
+
+#include "entity.h"
+#include "projectile.h"
+#include "tilemap.h"
+#include "pixelterrain.h"
 
 #ifdef HAVE_SDL_IMAGE
 #include <SDL3_image/SDL_image.h>
 #endif
 
-class Player : public GameObject
+class Player : public Entity
 {
 public:
     Player(float x, float y, int screenWidth, int screenHeight);
+
     ~Player() override;
 
     bool LoadTexture(SDL_Renderer* renderer, const std::string& path);
 
-    void HandleInput(const bool* keys) override;
-    void Update(float deltaTime) override;
-    void Render(SDL_Renderer* renderer) const override;
+    void HandleInput(const bool* keys, float aimX, float aimY, bool shoot, bool altShoot, float deltaTime);
+    void Update(float deltaTime, PixelTerrain& terrain, std::vector<Projectile>& projectiles);
+    void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const override;
+
+    int GetHealth() const { return health_; }
+    int GetMaxHealth() const { return maxHealth_; }
+    int GetAmmo() const { return ammo_; }
+    int GetWeapon() const { return weapon_; }
+    float GetFuel() const { return fuel_; }
+    bool IsShielding() const { return shielding_; }
+    bool IsAlive() const { return health_ > 0; }
+    void TakeDamage(int amount);
+    void Heal(int amount);
+    void AddAmmo(int amount);
+    void PowerUpWeapon();
+
+    void FirePrimary(std::vector<Projectile>& projectiles, float aimX, float aimY);
+    void FireMissile(std::vector<Projectile>& projectiles, float aimX, float aimY);
 
 private:
-    float speed_ = 200.0f;
-    float velocityX_ = 0.0f;
-    float velocityY_ = 0.0f;
+
     int screenWidth_ = 800;
+
+    int frame_ = 0;
+    float frameTimer_ = 0.0f;
+    int frameCount_ = 4;
+    int frameWidth_ = 32;
     int screenHeight_ = 600;
+
+    float accel_ = 900.0f;
+    float maxSpeed_ = 260.0f;
+    float friction_ = 700.0f;
+    float jumpSpeed_ = 420.0f;
+    float gravity_ = 900.0f;
+    float hoverGravity_ = 220.0f;
+    float fuel_ = 100.0f;
+    float maxFuel_ = 100.0f;
+
+    bool grounded_ = false;
+    bool shielding_ = false;
+    float invuln_ = 0.0f;
+    float dashCooldown_ = 0.0f;
+    float dashTimer_ = 0.0f;
+    float shootCooldown_ = 0.0f;
+    float punchCooldown_ = 0.0f;
+
+    int weapon_ = 0; // 0 vulcan,1 laser,2 punch
+    int weaponLevel_ = 1;
+    int ammo_ = 12;
+    int maxAmmo_ = 36;
+
+    float aimX_ = 0.0f;
+    float aimY_ = 0.0f;
 
 #ifdef HAVE_SDL_IMAGE
     SDL_Texture* texture_ = nullptr;

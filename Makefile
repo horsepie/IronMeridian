@@ -24,7 +24,7 @@ ifeq ($(HAVE_IMAGE),1)
   LDFLAGS  += $(shell pkg-config --libs sdl3-image)
 endif
 
-SRCS := src/main.cpp src/game.cpp src/game_object.cpp src/player.cpp src/file_manager.cpp
+SRCS := src/main.cpp src/game.cpp src/game_object.cpp src/entity.cpp src/player.cpp src/file_manager.cpp src/tilemap.cpp src/projectile.cpp src/particle.cpp src/enemy.cpp src/pickup.cpp src/pixelterrain.cpp
 OBJS := $(patsubst src/%.cpp,build/%.o,$(SRCS))
 TARGET := sdl3_game_template
 

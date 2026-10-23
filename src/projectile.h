@@ -1,0 +1,29 @@
+#pragma once
+
+#include "entity.h"
+
+enum class ProjectileType
+{
+    Bullet,
+    Missile,
+    Laser
+};
+
+class Projectile : public Entity
+{
+public:
+    Projectile(float x, float y, float vx, float vy, int damage, bool fromPlayer, ProjectileType type);
+
+    void Update(float deltaTime) override;
+    void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const override;
+
+    bool IsFromPlayer() const { return fromPlayer_; }
+    ProjectileType GetType() const { return type_; }
+    int GetDamage() const { return damage_; }
+
+private:
+    bool fromPlayer_ = true;
+    ProjectileType type_ = ProjectileType::Bullet;
+    int damage_ = 1;
+    float lifetime_ = 2.0f;
+};
