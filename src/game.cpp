@@ -16,13 +16,18 @@ Game::~Game()
 
 bool Game::Initialize(const std::string& configPath)
 {
-    LoadConfig(configPath);
-
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO))
     {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
     }
+
+    if (const char* p = SDL_GetBasePath())
+    {
+        basePath_ = p;
+    }
+
+    LoadConfig(configPath);
 
     window_ = SDL_CreateWindow(title_.c_str(), width_, height_, 0);
     if (window_ == nullptr)

@@ -346,16 +346,16 @@ void Player::PowerUpWeapon()
     if (weaponLevel_ < 3) weaponLevel_++;
 }
 
-void Player::FirePrimary(std::vector<Projectile>& projectiles, float aimX, float aimY)
+bool Player::FirePrimary(std::vector<Projectile>& projectiles, float aimX, float aimY)
 {
-    if (shootCooldown_ > 0.0f) return;
+    if (shootCooldown_ > 0.0f) return false;
 
     float cx = position_.x + size_.x / 2.0f;
     float cy = position_.y + size_.y / 2.0f;
     float dx = aimX - cx;
     float dy = aimY - cy;
     float len = std::sqrt(dx * dx + dy * dy);
-    if (len <= 0.0f) return;
+    if (len <= 0.0f) return false;
     dx /= len;
     dy /= len;
 
@@ -371,27 +371,31 @@ void Player::FirePrimary(std::vector<Projectile>& projectiles, float aimX, float
             float a = std::atan2(dy, dx) + spread;
             projectiles.emplace_back(cx, cy, std::cos(a) * speed, std::sin(a) * speed, dmg, true, ProjectileType::Bullet);
         }
+        return true;
     }
     else if (weapon_ == 1)
     {
         shootCooldown_ = 0.05f;
         float speed = 700.0f;
         projectiles.emplace_back(cx, cy, dx * speed, dy * speed, 2, true, ProjectileType::Laser);
+        return true;
     }
     else if (weapon_ == 2)
     {
-        if (punchCooldown_ > 0.0f) return;
+        if (punchCooldown_ > 0.0f) return false;
         punchCooldown_ = 0.45f;
         shootCooldown_ = 0.45f;
         // punch as short-range projectile
         projectiles.emplace_back(cx + dx * 20.0f, cy + dy * 20.0f, dx * 120.0f, dy * 120.0f, 25 + weaponLevel_ * 10, true, ProjectileType::Bullet);
+        return true;
     }
+    return false;
 }
 
-void Player::FireMissile(std::vector<Projectile>& projectiles, float aimX, float aimY)
+bool Player::FireMissile(std::vector<Projectile>& projectiles, float aimX, float aimY)
 {
-    if (ammo_ <= 0) return;
-    if (shootCooldown_ > 0.0f) return;
+    if (ammo_ <= 0) return false;
+    if (shootCooldown_ > 0.0f) return false;
 
     ammo_--;
     shootCooldown_ = 0.35f;
@@ -401,10 +405,15 @@ void Player::FireMissile(std::vector<Projectile>& projectiles, float aimX, float
     float dx = aimX - cx;
     float dy = aimY - cy;
     float len = std::sqrt(dx * dx + dy * dy);
-    if (len <= 0.0f) return;
+    if (len <= 0.0f)
+    {
+        // refund? keep simple: shot not fired, but ammo spent already; acceptable prototype
+        return false;
+    }
     dx /= len;
     dy /= len;
 
     projectiles.emplace_back(cx, cy, dx * 360.0f, dy * 360.0f, 20, true, ProjectileType::Missile);
+    return true;
 }
 

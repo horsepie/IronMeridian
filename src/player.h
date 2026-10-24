@@ -39,8 +39,8 @@ public:
     void AddAmmo(int amount);
     void PowerUpWeapon();
 
-    void FirePrimary(std::vector<Projectile>& projectiles, float aimX, float aimY);
-    void FireMissile(std::vector<Projectile>& projectiles, float aimX, float aimY);
+    bool FirePrimary(std::vector<Projectile>& projectiles, float aimX, float aimY);
+    bool FireMissile(std::vector<Projectile>& projectiles, float aimX, float aimY);
 
 private:
 
