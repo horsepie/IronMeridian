@@ -22,6 +22,11 @@ Player::~Player()
         SDL_DestroyTexture(texture_);
         texture_ = nullptr;
     }
+    if (armTexture_ != nullptr)
+    {
+        SDL_DestroyTexture(armTexture_);
+        armTexture_ = nullptr;
+    }
 #endif
 }
 
@@ -59,9 +64,26 @@ bool Player::LoadTexture(SDL_Renderer* renderer, const std::string& path)
 #endif
 }
 
+bool Player::LoadArmTexture(SDL_Renderer* renderer, const std::string& path)
+{
+#ifdef HAVE_SDL_IMAGE
+    if (renderer == nullptr) return false;
+    SDL_Texture* loaded = IMG_LoadTexture(renderer, path.c_str());
+    if (loaded == nullptr) return false;
+    if (armTexture_ != nullptr) SDL_DestroyTexture(armTexture_);
+    armTexture_ = loaded;
+    SDL_SetTextureScaleMode(armTexture_, SDL_SCALEMODE_NEAREST);
+    float w=0,h=0; SDL_GetTextureSize(armTexture_, &w, &h);
+    if (w>0 && h>0) { armW_ = static_cast<int>(w); armH_ = static_cast<int>(h); }
+    return true;
+#else
+    (void)renderer; (void)path; return false;
+#endif
+}
+
 static bool PixelsSolid(PixelTerrain& terrain, const SDL_FRect& bounds)
 {
-    return terrain.RectSolid(bounds.x, bounds.y, bounds.w, bounds.h);
+    return terrain.RectSolid(bounds.x + 2.0f, bounds.y + 2.0f, bounds.w - 4.0f, bounds.h - 4.0f);
 }
 
 void Player::HandleInput(const bool* keys, float aimX, float aimY, bool shoot, bool altShoot, float deltaTime)
@@ -152,6 +174,7 @@ void Player::HandleInput(const bool* keys, float aimX, float aimY, bool shoot, b
 
 void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projectile>& projectiles)
 {
+    (void)projectiles;
     if (health_ <= 0)
     {
         return;
@@ -160,8 +183,10 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
     // Horizontal movement integration
     position_.x += velocity_.x * deltaTime;
 
-    SDL_FRect bounds = GetBounds();
-    if (PixelsSolid(terrain, bounds))
+    SDL_FRect cbounds{position_.x + (size_.x - colliderW_) / 2.0f,
+                      position_.y + (size_.y - colliderH_) / 2.0f,
+                      colliderW_, colliderH_};
+    if (PixelsSolid(terrain, cbounds))
     {
         // revert
         position_.x -= velocity_.x * deltaTime;
@@ -183,8 +208,10 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
     if (velocity_.y > 600.0f) velocity_.y = 600.0f;
 
     position_.y += velocity_.y * deltaTime;
-    bounds = GetBounds();
-    if (PixelsSolid(terrain, bounds))
+    SDL_FRect cbounds2{position_.x + (size_.x - colliderW_) / 2.0f,
+                       position_.y + (size_.y - colliderH_) / 2.0f,
+                       colliderW_, colliderH_};
+    if (PixelsSolid(terrain, cbounds2))
     {
         if (velocity_.y > 0.0f)
         {
@@ -274,19 +301,21 @@ void Player::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     }
 
-    // Aim line
-    float cx = position_.x + size_.x / 2.0f - cameraX;
-    float cy = position_.y + size_.y / 2.0f - cameraY;
-    float dx = aimX_ - (position_.x + size_.x / 2.0f);
-    float dy = aimY_ - (position_.y + size_.y / 2.0f);
-    float len = std::sqrt(dx * dx + dy * dy);
-    if (len > 0.0f)
+#ifdef HAVE_SDL_IMAGE
+    if (armTexture_ != nullptr)
     {
-        dx /= len;
-        dy /= len;
-        SDL_SetRenderDrawColor(renderer, 255, 255, 100, 200);
-        SDL_RenderLine(renderer, cx, cy, cx + dx * 30.0f, cy + dy * 30.0f);
+        float pcx = position_.x + size_.x / 2.0f;
+        float pcy = position_.y + size_.y / 2.0f;
+        float dx = aimX_ - pcx;
+        float dy = aimY_ - pcy;
+        float angle = std::atan2(dy, dx) * 180.0f / 3.14159265f;
+
+        SDL_FRect dst{pcx - cameraX, pcy - cameraY - armH_ / 2.0f,
+                      static_cast<float>(armW_), static_cast<float>(armH_)};
+        SDL_FPoint center{0.0f, armH_ / 2.0f};
+        SDL_RenderTextureRotated(renderer, armTexture_, nullptr, &dst, angle, &center, SDL_FLIP_NONE);
     }
+#endif
 }
 
 void Player::TakeDamage(int amount)

@@ -14,7 +14,6 @@ class Entity
 public:
     virtual ~Entity() = default;
 
-    virtual void Update(float deltaTime) { (void)deltaTime; }
     virtual void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const = 0;
 
     Vec2 GetPosition() const { return position_; }

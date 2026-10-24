@@ -16,7 +16,7 @@ class Pickup : public Entity
 public:
     Pickup(PickupType type, float x, float y);
 
-    void Update(float deltaTime) override;
+    void Update(float deltaTime);
     void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const override;
 
     PickupType GetType() const { return type_; }

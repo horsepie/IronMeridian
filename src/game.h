@@ -8,6 +8,7 @@
 #include "enemy.h"
 #include "entity.h"
 #include "particle.h"
+#include "audiomanager.h"
 #include "pickup.h"
 #include "player.h"
 #include "pixelterrain.h"
@@ -60,6 +61,7 @@ private:
     std::vector<Projectile> projectiles_;
     std::vector<Pickup> pickups_;
     ParticleSystem particles_;
+    AudioManager audio_;
 
     TileMap tileMap_;
     PixelTerrain pixelTerrain_;

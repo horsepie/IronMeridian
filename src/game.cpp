@@ -18,7 +18,7 @@ bool Game::Initialize(const std::string& configPath)
 {
     LoadConfig(configPath);
 
-    if (!SDL_Init(SDL_INIT_VIDEO))
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO))
     {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
@@ -65,6 +65,13 @@ bool Game::Initialize(const std::string& configPath)
 
     const std::string levelPath = basePath_.empty() ? "assets/level.txt" : basePath_ + "assets/level.txt";
     LoadLevel(levelPath);
+    const std::string snd = basePath_.empty() ? "assets/sounds/" : basePath_ + "assets/sounds/";
+    audio_.LoadSound("shoot", snd + "shoot.wav");
+    audio_.LoadSound("missile", snd + "missile.wav");
+    audio_.LoadSound("explosion", snd + "explosion.wav");
+    audio_.LoadSound("pickup", snd + "pickup.wav");
+    audio_.LoadSound("hit", snd + "hit.wav");
+
     ResetLevel();
 
     isRunning_ = true;
@@ -112,6 +119,7 @@ void Game::Shutdown()
         window_ = nullptr;
     }
 
+    audio_.Shutdown();
     SDL_Quit();
     isRunning_ = false;
 }
@@ -193,6 +201,7 @@ void Game::Update(float deltaTime)
     if (mouseLeft_)
     {
         player_->FirePrimary(projectiles_, aimX, aimY);
+        audio_.Play("shoot");
         float pcx = player_->GetPosition().x + player_->GetSize().x / 2.0f;
         float pcy = player_->GetPosition().y + player_->GetSize().y / 2.0f;
         particles_.Spawn(pcx, pcy, 0, 0, 0.08f, 255, 240, 120, 4.0f);
@@ -200,6 +209,7 @@ void Game::Update(float deltaTime)
     if (mouseRight_)
     {
         player_->FireMissile(projectiles_, aimX, aimY);
+        audio_.Play("missile");
     }
 
     player_->Update(deltaTime, pixelTerrain_, projectiles_);
@@ -234,12 +244,11 @@ void Game::Update(float deltaTime)
         SDL_FRect pb = p.GetBounds();
         float cx = pb.x + pb.w / 2.0f;
         float cy = pb.y + pb.h / 2.0f;
-        int tpx = static_cast<int>(cx / pixelTerrain_.GetScale());
-        int tpy = static_cast<int>(cy / pixelTerrain_.GetScale());
-        if (pixelTerrain_.IsSolid(tpx, tpy))
+        if (pixelTerrain_.RectSolid(pb.x, pb.y, pb.w, pb.h))
         {
-            particles_.SpawnExplosion(cx, cy, 10);
-            pixelTerrain_.CarveCircle(static_cast<int>(cx), static_cast<int>(cy), 6);
+            particles_.SpawnExplosion(cx, cy, 12);
+            pixelTerrain_.CarveCircle(static_cast<int>(cx), static_cast<int>(cy), 12);
+            audio_.Play("explosion");
             shakeTimer_ = 0.12f;
             shakeMagnitude_ = 4.0f;
             score_ += 1;
@@ -286,6 +295,7 @@ void Game::Update(float deltaTime)
             if (SDL_GetRectIntersectionFloat(&pb, &playerBounds, &inter))
             {
                 player_->TakeDamage(p.GetDamage());
+                audio_.Play("hit");
                 p.SetActive(false);
                 particles_.SpawnExplosion(pb.x, pb.y, 6);
             }
@@ -309,6 +319,7 @@ void Game::Update(float deltaTime)
                 case PickupType::Power: player_->PowerUpWeapon(); break;
             }
             pk.SetActive(false);
+            audio_.Play("pickup");
             score_ += 10;
         }
     }
@@ -343,8 +354,12 @@ void Game::UpdateCamera()
 {
     if (player_ == nullptr) return;
 
-    float targetX = player_->GetPosition().x + player_->GetSize().x / 2.0f - width_ / 2.0f;
-    float targetY = player_->GetPosition().y + player_->GetSize().y / 2.0f - height_ / 2.0f;
+    float pcx = player_->GetPosition().x + player_->GetSize().x / 2.0f;
+    float pcy = player_->GetPosition().y + player_->GetSize().y / 2.0f;
+    float aimX = mouseX_ + cameraX_;
+    float aimY = mouseY_ + cameraY_;
+    float targetX = pcx + (aimX - pcx) * 0.35f - width_ / 2.0f;
+    float targetY = pcy + (aimY - pcy) * 0.35f - height_ / 2.0f;
 
     // Smooth follow
     cameraX_ += (targetX - cameraX_) * 0.12f;
@@ -598,6 +613,8 @@ void Game::ResetLevel()
 #ifdef HAVE_SDL_IMAGE
     const std::string texturePath = basePath_.empty() ? "assets/player.png" : basePath_ + "assets/player.png";
     player_->LoadTexture(renderer_, texturePath);
+    const std::string armPath = basePath_.empty() ? "assets/arm.png" : basePath_ + "assets/arm.png";
+    player_->LoadArmTexture(renderer_, armPath);
 #endif
 
     // Enemies

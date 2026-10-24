@@ -6,7 +6,7 @@
 
 static bool PixelsSolidForEnemy(PixelTerrain& terrain, const SDL_FRect& bounds)
 {
-    return terrain.RectSolid(bounds.x, bounds.y, bounds.w, bounds.h);
+    return terrain.RectSolid(bounds.x + 2.0f, bounds.y + 2.0f, bounds.w - 4.0f, bounds.h - 4.0f);
 }
 
 Enemy::Enemy(EnemyType type, float x, float y)

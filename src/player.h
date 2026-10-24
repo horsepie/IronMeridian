@@ -21,6 +21,7 @@ public:
     ~Player() override;
 
     bool LoadTexture(SDL_Renderer* renderer, const std::string& path);
+    bool LoadArmTexture(SDL_Renderer* renderer, const std::string& path);
 
     void HandleInput(const bool* keys, float aimX, float aimY, bool shoot, bool altShoot, float deltaTime);
     void Update(float deltaTime, PixelTerrain& terrain, std::vector<Projectile>& projectiles);
@@ -51,6 +52,9 @@ private:
     int frameWidth_ = 32;
     int screenHeight_ = 600;
 
+    float colliderW_ = 14.0f;
+    float colliderH_ = 20.0f;
+
     float accel_ = 900.0f;
     float maxSpeed_ = 260.0f;
     float friction_ = 700.0f;
@@ -78,5 +82,8 @@ private:
 
 #ifdef HAVE_SDL_IMAGE
     SDL_Texture* texture_ = nullptr;
+    SDL_Texture* armTexture_ = nullptr;
+    int armW_ = 48;
+    int armH_ = 16;
 #endif
 };

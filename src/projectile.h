@@ -14,7 +14,7 @@ class Projectile : public Entity
 public:
     Projectile(float x, float y, float vx, float vy, int damage, bool fromPlayer, ProjectileType type);
 
-    void Update(float deltaTime) override;
+    void Update(float deltaTime);
     void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const override;
 
     bool IsFromPlayer() const { return fromPlayer_; }

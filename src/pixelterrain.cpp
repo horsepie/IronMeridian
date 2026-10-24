@@ -128,12 +128,14 @@ bool PixelTerrain::RectSolid(float x, float y, float w, float h) const
 
 void PixelTerrain::RebuildTexture(SDL_Renderer* renderer)
 {
+    (void)renderer;
     if (texture_ == nullptr) return;
     SDL_UpdateTexture(texture_, nullptr, color_.data(), width_ * sizeof(Uint32));
 }
 
 void PixelTerrain::UpdateTextureRect(SDL_Renderer* renderer, int x, int y, int w, int h)
 {
+    (void)renderer; (void)x; (void)y; (void)w; (void)h;
     if (texture_ == nullptr) return;
     SDL_Rect rect{x, y, w, h};
     // Need pointer to subset of color_ data; compute offset
