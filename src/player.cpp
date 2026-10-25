@@ -86,6 +86,56 @@ static bool PixelsSolid(PixelTerrain& terrain, const SDL_FRect& bounds)
     return terrain.RectSolid(bounds.x + 2.0f, bounds.y + 2.0f, bounds.w - 4.0f, bounds.h - 4.0f);
 }
 
+void Player::ChangeState(PlayerState newState)
+{
+    if (state_ == newState) return;
+    state_ = newState;
+}
+
+void Player::UpdateIdle(float deltaTime)
+{
+    (void)deltaTime;
+}
+
+void Player::UpdateRun(float deltaTime)
+{
+    (void)deltaTime;
+}
+
+void Player::UpdateJump(float deltaTime)
+{
+    (void)deltaTime;
+}
+
+void Player::UpdateFall(float deltaTime)
+{
+    (void)deltaTime;
+}
+
+void Player::UpdateHover(float deltaTime)
+{
+    fuel_ -= 40.0f * deltaTime;
+    if (fuel_ < 0.0f) fuel_ = 0.0f;
+}
+
+void Player::UpdateDash(float deltaTime)
+{
+    if (dashTimer_ > 0.0f)
+    {
+        dashTimer_ -= deltaTime;
+    }
+}
+
+void Player::UpdateShield(float deltaTime)
+{
+    (void)deltaTime;
+}
+
+void Player::UpdateMelee(float deltaTime)
+{
+    (void)deltaTime;
+}
+
 void Player::HandleInput(const bool* keys, float aimX, float aimY, bool shoot, bool altShoot, float deltaTime)
 {
     (void)deltaTime;
@@ -177,6 +227,7 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
     (void)projectiles;
     if (health_ <= 0)
     {
+        ChangeState(PlayerState::Dead);
         return;
     }
 
@@ -199,8 +250,7 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
     if (!grounded_ && (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]) && fuel_ > 0.0f)
     {
         hovering = true;
-        fuel_ -= 40.0f * deltaTime;
-        if (fuel_ < 0.0f) fuel_ = 0.0f;
+        UpdateHover(deltaTime);
     }
 
     float grav = hovering ? hoverGravity_ : gravity_;
@@ -235,6 +285,37 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
     // World bounds
     if (position_.x < 0) position_.x = 0;
     if (position_.y < 0) position_.y = 0;
+
+    // State machine transition (priority: Dead, Dash, Melee, Shield, Hover, Jump/Fall, Run/Idle)
+    if (dashTimer_ > 0.0f)
+    {
+        ChangeState(PlayerState::Dash);
+    }
+    else if (weapon_ == 2 && punchCooldown_ > 0.4f)
+    {
+        ChangeState(PlayerState::Melee);
+    }
+    else if (shielding_)
+    {
+        ChangeState(PlayerState::Shield);
+    }
+    else if (hovering)
+    {
+        ChangeState(PlayerState::Hover);
+    }
+    else if (!grounded_)
+    {
+        if (velocity_.y < 0.0f) ChangeState(PlayerState::Jump);
+        else ChangeState(PlayerState::Fall);
+    }
+    else if (std::fabs(velocity_.x) > 10.0f)
+    {
+        ChangeState(PlayerState::Run);
+    }
+    else
+    {
+        ChangeState(PlayerState::Idle);
+    }
 
     // Animation
     frameTimer_ += deltaTime;
@@ -346,7 +427,7 @@ void Player::PowerUpWeapon()
     if (weaponLevel_ < 3) weaponLevel_++;
 }
 
-bool Player::FirePrimary(std::vector<Projectile>& projectiles, float aimX, float aimY)
+bool Player::FirePrimary(ProjectilePool& pool, float aimX, float aimY)
 {
     if (shootCooldown_ > 0.0f) return false;
 
@@ -361,44 +442,52 @@ bool Player::FirePrimary(std::vector<Projectile>& projectiles, float aimX, float
 
     if (weapon_ == 0)
     {
-        shootCooldown_ = 0.18f;
         float speed = 480.0f + weaponLevel_ * 40.0f;
         int dmg = 4 + weaponLevel_ * 2;
         int bullets = weaponLevel_;
+        bool fired = false;
         for (int i = 0; i < bullets; ++i)
         {
             float spread = (i - (bullets - 1) / 2.0f) * 0.08f;
             float a = std::atan2(dy, dx) + spread;
-            projectiles.emplace_back(cx, cy, std::cos(a) * speed, std::sin(a) * speed, dmg, true, ProjectileType::Bullet);
+            if (pool.Acquire(cx, cy, std::cos(a) * speed, std::sin(a) * speed, dmg, true, ProjectileType::Bullet) != nullptr)
+            {
+                fired = true;
+            }
         }
+        if (!fired) return false;
+        shootCooldown_ = 0.18f;
         return true;
     }
     else if (weapon_ == 1)
     {
-        shootCooldown_ = 0.05f;
         float speed = 700.0f;
-        projectiles.emplace_back(cx, cy, dx * speed, dy * speed, 2, true, ProjectileType::Laser);
+        if (pool.Acquire(cx, cy, dx * speed, dy * speed, 2, true, ProjectileType::Laser) == nullptr)
+        {
+            return false;
+        }
+        shootCooldown_ = 0.05f;
         return true;
     }
     else if (weapon_ == 2)
     {
         if (punchCooldown_ > 0.0f) return false;
+        // punch as short-range projectile
+        if (pool.Acquire(cx + dx * 20.0f, cy + dy * 20.0f, dx * 120.0f, dy * 120.0f, 25 + weaponLevel_ * 10, true, ProjectileType::Bullet) == nullptr)
+        {
+            return false;
+        }
         punchCooldown_ = 0.45f;
         shootCooldown_ = 0.45f;
-        // punch as short-range projectile
-        projectiles.emplace_back(cx + dx * 20.0f, cy + dy * 20.0f, dx * 120.0f, dy * 120.0f, 25 + weaponLevel_ * 10, true, ProjectileType::Bullet);
         return true;
     }
     return false;
 }
 
-bool Player::FireMissile(std::vector<Projectile>& projectiles, float aimX, float aimY)
+bool Player::FireMissile(ProjectilePool& pool, float aimX, float aimY)
 {
     if (ammo_ <= 0) return false;
     if (shootCooldown_ > 0.0f) return false;
-
-    ammo_--;
-    shootCooldown_ = 0.35f;
 
     float cx = position_.x + size_.x / 2.0f;
     float cy = position_.y + size_.y / 2.0f;
@@ -407,13 +496,17 @@ bool Player::FireMissile(std::vector<Projectile>& projectiles, float aimX, float
     float len = std::sqrt(dx * dx + dy * dy);
     if (len <= 0.0f)
     {
-        // refund? keep simple: shot not fired, but ammo spent already; acceptable prototype
         return false;
     }
     dx /= len;
     dy /= len;
 
-    projectiles.emplace_back(cx, cy, dx * 360.0f, dy * 360.0f, 20, true, ProjectileType::Missile);
+    if (pool.Acquire(cx, cy, dx * 360.0f, dy * 360.0f, 20, true, ProjectileType::Missile) == nullptr)
+    {
+        return false;
+    }
+    ammo_--;
+    shootCooldown_ = 0.35f;
     return true;
 }
 

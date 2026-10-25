@@ -5,6 +5,7 @@
 
 #include "entity.h"
 #include "projectile.h"
+#include "projectile_pool.h"
 #include "tilemap.h"
 #include "pixelterrain.h"
 
@@ -27,7 +28,7 @@ public:
     Enemy(EnemyType type, float x, float y);
     ~Enemy() override;
 
-    void Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain, std::vector<Projectile>& projectiles);
+    void Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain, ProjectilePool& pool);
     void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const override;
 
     void TakeDamage(int amount);
@@ -37,7 +38,7 @@ public:
     EnemyType GetType() const { return type_; }
 
 private:
-    void FireAt(const Vec2& target, std::vector<Projectile>& projectiles);
+    void FireAt(const Vec2& target, ProjectilePool& pool);
 
     EnemyType type_ = EnemyType::Soldier;
     float speed_ = 60.0f;

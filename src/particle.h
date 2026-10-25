@@ -1,6 +1,7 @@
 #pragma once
 
 #include <SDL3/SDL.h>
+#include <cstddef>
 #include <vector>
 
 #include "tilemap.h"
@@ -23,10 +24,12 @@ struct Particle
 class ParticleSystem
 {
 public:
+    static constexpr std::size_t Capacity = 2048;
     void Spawn(float x, float y, float vx, float vy, float life, Uint8 r, Uint8 g, Uint8 b, float size);
     void SpawnExplosion(float x, float y, int count);
     void Update(float deltaTime, TileMap& tiles);
     void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const;
+    void Clear();
 
 private:
     std::vector<Particle> particles_;

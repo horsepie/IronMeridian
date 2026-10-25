@@ -25,6 +25,35 @@ Projectile::Projectile(float x, float y, float vx, float vy, int damage, bool fr
         size_ = {6.0f, 6.0f};
         lifetime_ = 1.5f;
     }
+    active_ = true;
+}
+
+void Projectile::Reset(float x, float y, float vx, float vy, int damage, bool fromPlayer, ProjectileType type)
+{
+    fromPlayer_ = fromPlayer;
+    type_ = type;
+    damage_ = damage;
+    position_.x = x;
+    position_.y = y;
+    velocity_.x = vx;
+    velocity_.y = vy;
+    active_ = true;
+
+    if (type_ == ProjectileType::Missile)
+    {
+        size_ = {8.0f, 8.0f};
+        lifetime_ = 3.0f;
+    }
+    else if (type_ == ProjectileType::Laser)
+    {
+        size_ = {16.0f, 4.0f};
+        lifetime_ = 0.15f;
+    }
+    else
+    {
+        size_ = {6.0f, 6.0f};
+        lifetime_ = 1.5f;
+    }
 }
 
 void Projectile::Update(float deltaTime)

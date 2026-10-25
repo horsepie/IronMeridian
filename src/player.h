@@ -6,12 +6,26 @@
 
 #include "entity.h"
 #include "projectile.h"
+#include "projectile_pool.h"
 #include "tilemap.h"
 #include "pixelterrain.h"
 
 #ifdef HAVE_SDL_IMAGE
 #include <SDL3_image/SDL_image.h>
 #endif
+
+enum class PlayerState
+{
+    Idle,
+    Run,
+    Jump,
+    Fall,
+    Hover,
+    Dash,
+    Shield,
+    Melee,
+    Dead
+};
 
 class Player : public Entity
 {
@@ -34,13 +48,23 @@ public:
     float GetFuel() const { return fuel_; }
     bool IsShielding() const { return shielding_; }
     bool IsAlive() const { return health_ > 0; }
+    PlayerState GetState() const { return state_; }
+    void ChangeState(PlayerState newState);
+    void UpdateIdle(float deltaTime);
+    void UpdateRun(float deltaTime);
+    void UpdateJump(float deltaTime);
+    void UpdateFall(float deltaTime);
+    void UpdateHover(float deltaTime);
+    void UpdateDash(float deltaTime);
+    void UpdateShield(float deltaTime);
+    void UpdateMelee(float deltaTime);
     void TakeDamage(int amount);
     void Heal(int amount);
     void AddAmmo(int amount);
     void PowerUpWeapon();
 
-    bool FirePrimary(std::vector<Projectile>& projectiles, float aimX, float aimY);
-    bool FireMissile(std::vector<Projectile>& projectiles, float aimX, float aimY);
+    bool FirePrimary(ProjectilePool& pool, float aimX, float aimY);
+    bool FireMissile(ProjectilePool& pool, float aimX, float aimY);
 
 private:
 
@@ -65,6 +89,7 @@ private:
     float maxFuel_ = 100.0f;
 
     bool grounded_ = false;
+    PlayerState state_ = PlayerState::Idle;
     bool shielding_ = false;
     float invuln_ = 0.0f;
     float dashCooldown_ = 0.0f;

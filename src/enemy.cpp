@@ -59,7 +59,7 @@ Enemy::~Enemy()
 #endif
 }
 
-void Enemy::Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain, std::vector<Projectile>& projectiles)
+void Enemy::Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain, ProjectilePool& pool)
 {
     if (health_ <= 0)
     {
@@ -77,7 +77,7 @@ void Enemy::Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain
     {
         if (dist < aggroRange_ && fireCooldown_ <= 0.0f)
         {
-            FireAt(playerPos, projectiles);
+            FireAt(playerPos, pool);
             fireCooldown_ = fireRate_;
         }
         return;
@@ -136,7 +136,7 @@ void Enemy::Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain
     // Fire
     if (dist < aggroRange_ && fireCooldown_ <= 0.0f)
     {
-        FireAt(playerPos, projectiles);
+        FireAt(playerPos, pool);
         fireCooldown_ = fireRate_;
     }
 }
@@ -158,7 +158,7 @@ bool Enemy::LoadTexture(SDL_Renderer* renderer, const std::string& path)
 #endif
 }
 
-void Enemy::FireAt(const Vec2& target, std::vector<Projectile>& projectiles)
+void Enemy::FireAt(const Vec2& target, ProjectilePool& pool)
 {
     float cx = position_.x + size_.x / 2.0f;
     float cy = position_.y + size_.y / 2.0f;
@@ -173,7 +173,7 @@ void Enemy::FireAt(const Vec2& target, std::vector<Projectile>& projectiles)
     int dmg = 10;
     if (type_ == EnemyType::Tank) { speed = 320.0f; dmg = 15; }
     if (type_ == EnemyType::Boss) { speed = 300.0f; dmg = 20; }
-    projectiles.emplace_back(cx, cy, dx * speed, dy * speed, dmg, false, ProjectileType::Bullet);
+    pool.Acquire(cx, cy, dx * speed, dy * speed, dmg, false, ProjectileType::Bullet);
 }
 
 void Enemy::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const

@@ -13,6 +13,7 @@
 #include "player.h"
 #include "pixelterrain.h"
 #include "projectile.h"
+#include "projectile_pool.h"
 #include "tilemap.h"
 
 #ifdef HAVE_SDL_TTF
@@ -58,7 +59,7 @@ private:
 
     std::unique_ptr<Player> player_;
     std::vector<Enemy> enemies_;
-    std::vector<Projectile> projectiles_;
+    ProjectilePool projectilePool_{512};
     std::vector<Pickup> pickups_;
     ParticleSystem particles_;
     AudioManager audio_;

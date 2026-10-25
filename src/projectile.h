@@ -12,7 +12,9 @@ enum class ProjectileType
 class Projectile : public Entity
 {
 public:
+    Projectile() = default;
     Projectile(float x, float y, float vx, float vy, int damage, bool fromPlayer, ProjectileType type);
+    void Reset(float x, float y, float vx, float vy, int damage, bool fromPlayer, ProjectileType type);
 
     void Update(float deltaTime);
     void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const override;

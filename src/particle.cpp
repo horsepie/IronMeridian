@@ -6,19 +6,26 @@
 
 void ParticleSystem::Spawn(float x, float y, float vx, float vy, float life, Uint8 r, Uint8 g, Uint8 b, float size)
 {
-    Particle p;
-    p.x = x;
-    p.y = y;
-    p.vx = vx;
-    p.vy = vy;
-    p.life = life;
-    p.maxLife = life;
-    p.r = r;
-    p.g = g;
-    p.b = b;
-    p.size = size;
-    p.active = true;
-    particles_.push_back(p);
+    for (auto& p : particles_)
+    {
+        if (!p.active)
+        {
+            p.x = x; p.y = y; p.vx = vx; p.vy = vy;
+            p.life = life; p.maxLife = life;
+            p.r = r; p.g = g; p.b = b; p.size = size;
+            p.active = true;
+            return;
+        }
+    }
+    if (particles_.size() < Capacity)
+    {
+        Particle p;
+        p.x = x; p.y = y; p.vx = vx; p.vy = vy;
+        p.life = life; p.maxLife = life;
+        p.r = r; p.g = g; p.b = b; p.size = size;
+        p.active = true;
+        particles_.push_back(p);
+    }
 }
 
 void ParticleSystem::SpawnExplosion(float x, float y, int count)
@@ -67,10 +74,14 @@ void ParticleSystem::Update(float deltaTime, TileMap& tiles)
         }
     }
 
-    particles_.erase(
-        std::remove_if(particles_.begin(), particles_.end(),
-                       [](const Particle& p) { return !p.active; }),
-        particles_.end());
+}
+
+void ParticleSystem::Clear()
+{
+    for (auto& p : particles_)
+    {
+        p.active = false;
+    }
 }
 
 void ParticleSystem::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
