@@ -41,8 +41,10 @@ private:
     void Update(float deltaTime);
     void Render();
     void LoadConfig(const std::string& configPath);
-    void LoadLevel(const std::string& path);
+    bool LoadLevel(const std::string& path);
+    bool LoadLevel(int index);
     void ResetLevel();
+    void FlushEvents();
     void UpdateCamera();
     void RenderHUD();
 
@@ -81,8 +83,22 @@ private:
     };
     State state_ = State::Playing;
 
+    struct GameEvent
+    {
+        enum class Type { TerrainCarved, Explosion, SpawnPickup, CameraShake } type = Type::Explosion;
+        int cx = 0, cy = 0, radius = 0;
+        float x = 0.0f, y = 0.0f;
+        int count = 0;
+        float duration = 0.0f, magnitude = 0.0f;
+        PickupType pickupType = PickupType::Health;
+    };
+    std::vector<GameEvent> eventQueue_;
+
     int score_ = 0;
     float gameTime_ = 0.0f;
+
+    int currentLevelIndex_ = 0;
+    std::vector<std::string> levelPaths_;
 
     // Input
     float mouseX_ = 0.0f;

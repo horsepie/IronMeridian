@@ -68,8 +68,9 @@ bool Game::Initialize(const std::string& configPath)
     // Player texture loaded after level reset.
 #endif
 
-    const std::string levelPath = basePath_.empty() ? "assets/level.txt" : basePath_ + "assets/level.txt";
-    LoadLevel(levelPath);
+    levelPaths_.clear();
+    levelPaths_.push_back("assets/level.txt");
+    LoadLevel(0);
     const std::string snd = basePath_.empty() ? "assets/sounds/" : basePath_ + "assets/sounds/";
     audio_.LoadSound("shoot", snd + "shoot.wav");
     audio_.LoadSound("missile", snd + "missile.wav");
@@ -188,6 +189,7 @@ void Game::Update(float deltaTime)
 
     gameTime_ += deltaTime;
     if (shakeTimer_ > 0.0f) shakeTimer_ -= deltaTime;
+    eventQueue_.clear();
 
     const bool* keys = SDL_GetKeyboardState(nullptr);
 
@@ -251,11 +253,26 @@ void Game::Update(float deltaTime)
         float cy = pb.y + pb.h / 2.0f;
         if (pixelTerrain_.RectSolid(pb.x, pb.y, pb.w, pb.h))
         {
-            particles_.SpawnExplosion(cx, cy, 12);
-            pixelTerrain_.CarveCircle(static_cast<int>(cx), static_cast<int>(cy), 12);
-            audio_.Play("explosion");
-            shakeTimer_ = 0.12f;
-            shakeMagnitude_ = 4.0f;
+            GameEvent carve{};
+            carve.type = GameEvent::Type::TerrainCarved;
+            carve.cx = static_cast<int>(cx);
+            carve.cy = static_cast<int>(cy);
+            carve.radius = 12;
+            eventQueue_.push_back(carve);
+
+            GameEvent explosion{};
+            explosion.type = GameEvent::Type::Explosion;
+            explosion.x = cx;
+            explosion.y = cy;
+            explosion.count = 12;
+            eventQueue_.push_back(explosion);
+
+            GameEvent shake{};
+            shake.type = GameEvent::Type::CameraShake;
+            shake.duration = 0.12f;
+            shake.magnitude = 4.0f;
+            eventQueue_.push_back(shake);
+
             score_ += 1;
             p.SetActive(false);
             continue;
@@ -273,20 +290,41 @@ void Game::Update(float deltaTime)
                 {
                     enemy.TakeDamage(p.GetDamage());
                     p.SetActive(false);
-                    particles_.SpawnExplosion(pb.x, pb.y, 8);
+
+                    GameEvent explosion{};
+                    explosion.type = GameEvent::Type::Explosion;
+                    explosion.x = pb.x;
+                    explosion.y = pb.y;
+                    explosion.count = 8;
+                    eventQueue_.push_back(explosion);
+
                     if (!enemy.IsAlive())
                     {
-                        shakeTimer_ = 0.15f;
-                        shakeMagnitude_ = 5.0f;
+                        GameEvent shake{};
+                        shake.type = GameEvent::Type::CameraShake;
+                        shake.duration = 0.15f;
+                        shake.magnitude = 5.0f;
+                        eventQueue_.push_back(shake);
+
                         score_ += 50;
                         // random pickup
                         if (rand() % 3 == 0)
                         {
-                            pickups_.emplace_back(PickupType::Health, enemy.GetPosition().x, enemy.GetPosition().y);
+                            GameEvent pickup{};
+                            pickup.type = GameEvent::Type::SpawnPickup;
+                            pickup.x = enemy.GetPosition().x;
+                            pickup.y = enemy.GetPosition().y;
+                            pickup.pickupType = PickupType::Health;
+                            eventQueue_.push_back(pickup);
                         }
                         else if (rand() % 3 == 1)
                         {
-                            pickups_.emplace_back(PickupType::Ammo, enemy.GetPosition().x, enemy.GetPosition().y);
+                            GameEvent pickup{};
+                            pickup.type = GameEvent::Type::SpawnPickup;
+                            pickup.x = enemy.GetPosition().x;
+                            pickup.y = enemy.GetPosition().y;
+                            pickup.pickupType = PickupType::Ammo;
+                            eventQueue_.push_back(pickup);
                         }
                     }
                     break;
@@ -302,7 +340,12 @@ void Game::Update(float deltaTime)
                 player_->TakeDamage(p.GetDamage());
                 audio_.Play("hit");
                 p.SetActive(false);
-                particles_.SpawnExplosion(pb.x, pb.y, 6);
+                GameEvent explosion{};
+                explosion.type = GameEvent::Type::Explosion;
+                explosion.x = pb.x;
+                explosion.y = pb.y;
+                explosion.count = 6;
+                eventQueue_.push_back(explosion);
             }
         }
     }
@@ -344,6 +387,7 @@ void Game::Update(float deltaTime)
     pickups_.erase(std::remove_if(pickups_.begin(), pickups_.end(),
                                  [](const Pickup& p) { return !p.IsActive(); }), pickups_.end());
 
+    FlushEvents();
     UpdateCamera();
 
     // Victory condition: no enemies and player near right end
@@ -351,8 +395,47 @@ void Game::Update(float deltaTime)
     for (auto& e : enemies_) if (e.GetType() == EnemyType::Boss) bossAlive = true;
     if (!bossAlive && enemies_.empty() && player_->GetPosition().x > pixelTerrain_.GetPixelWidth() - 200.0f)
     {
-        state_ = State::Victory;
+        if (currentLevelIndex_ + 1 < static_cast<int>(levelPaths_.size()))
+        {
+            if (LoadLevel(currentLevelIndex_ + 1))
+            {
+                ResetLevel();
+            }
+            else
+            {
+                state_ = State::Victory;
+            }
+        }
+        else
+        {
+            state_ = State::Victory;
+        }
     }
+}
+
+void Game::FlushEvents()
+{
+    for (const auto& ev : eventQueue_)
+    {
+        switch (ev.type)
+        {
+            case GameEvent::Type::TerrainCarved:
+                pixelTerrain_.CarveCircle(ev.cx, ev.cy, ev.radius);
+                break;
+            case GameEvent::Type::Explosion:
+                particles_.SpawnExplosion(ev.x, ev.y, ev.count);
+                audio_.Play("explosion");
+                break;
+            case GameEvent::Type::SpawnPickup:
+                pickups_.emplace_back(ev.pickupType, ev.x, ev.y);
+                break;
+            case GameEvent::Type::CameraShake:
+                shakeTimer_ = ev.duration;
+                shakeMagnitude_ = ev.magnitude;
+                break;
+        }
+    }
+    eventQueue_.clear();
 }
 
 void Game::UpdateCamera()
@@ -563,7 +646,7 @@ void Game::LoadConfig(const std::string& path)
     }
 }
 
-void Game::LoadLevel(const std::string& path)
+bool Game::LoadLevel(const std::string& path)
 {
     std::string resolvedPath = path;
     if (!basePath_.empty() && !path.empty() && path[0] != '/' && !(path.size() > 1 && path[1] == ':'))
@@ -571,8 +654,24 @@ void Game::LoadLevel(const std::string& path)
         resolvedPath = basePath_ + path;
     }
 
-    tileMap_.LoadFromFile(resolvedPath);
-    pixelTerrain_.InitFromTileMap(tileMap_, renderer_);
+    std::ifstream check(resolvedPath);
+    if (!check.is_open())
+    {
+        SDL_Log("LoadLevel: cannot open %s", resolvedPath.c_str());
+        return false;
+    }
+    check.close();
+
+    if (!tileMap_.LoadFromFile(resolvedPath))
+    {
+        SDL_Log("LoadLevel: failed to parse %s", resolvedPath.c_str());
+        return false;
+    }
+    if (!pixelTerrain_.InitFromTileMap(tileMap_, renderer_))
+    {
+        SDL_Log("LoadLevel: failed to build terrain for %s", resolvedPath.c_str());
+        return false;
+    }
 
     // Parse spawns
     spawns_.clear();
@@ -590,9 +689,23 @@ void Game::LoadLevel(const std::string& path)
 
         std::istringstream iss(line);
         Spawn sp;
-        iss >> sp.type >> sp.x >> sp.y;
-        spawns_.push_back(sp);
+        if (iss >> sp.type >> sp.x >> sp.y)
+        {
+            spawns_.push_back(sp);
+        }
     }
+    return true;
+}
+
+bool Game::LoadLevel(int index)
+{
+    if (index < 0 || index >= static_cast<int>(levelPaths_.size()))
+    {
+        SDL_Log("LoadLevel: index %d out of range", index);
+        return false;
+    }
+    currentLevelIndex_ = index;
+    return LoadLevel(levelPaths_[index]);
 }
 
 void Game::ResetLevel()
