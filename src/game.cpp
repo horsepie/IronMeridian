@@ -1,5 +1,6 @@
 #include "game.h"
 #include "file_manager.h"
+#include "player_input.h"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -16,7 +17,7 @@ Game::~Game()
 
 bool Game::Initialize(const std::string& configPath)
 {
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO))
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
     {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
@@ -26,6 +27,14 @@ bool Game::Initialize(const std::string& configPath)
     {
         basePath_ = p;
     }
+
+    int gpCount = 0;
+    SDL_JoystickID* gpIds = SDL_GetGamepads(&gpCount);
+    if (gpIds != nullptr && gpCount > 0)
+    {
+        gamepad_ = SDL_OpenGamepad(gpIds[0]);
+    }
+    SDL_free(gpIds);
 
     LoadConfig(configPath);
 
@@ -69,7 +78,8 @@ bool Game::Initialize(const std::string& configPath)
 #endif
 
     levelPaths_.clear();
-    levelPaths_.push_back("assets/level.txt");
+    levelPaths_.push_back("assets/level1.txt");
+    levelPaths_.push_back("assets/level2.txt");
     LoadLevel(0);
     const std::string snd = basePath_.empty() ? "assets/sounds/" : basePath_ + "assets/sounds/";
     audio_.LoadSound("shoot", snd + "shoot.wav");
@@ -125,6 +135,11 @@ void Game::Shutdown()
         window_ = nullptr;
     }
 
+    if (gamepad_ != nullptr)
+    {
+        SDL_CloseGamepad(gamepad_);
+        gamepad_ = nullptr;
+    }
     audio_.Shutdown();
     SDL_Quit();
     isRunning_ = false;
@@ -177,6 +192,77 @@ void Game::HandleEvents()
             if (event.button.button == SDL_BUTTON_LEFT) mouseLeft_ = false;
             if (event.button.button == SDL_BUTTON_RIGHT) mouseRight_ = false;
         }
+        else if (event.type == SDL_EVENT_GAMEPAD_ADDED)
+        {
+            if (gamepad_ == nullptr)
+            {
+                gamepad_ = SDL_OpenGamepad(event.gdevice.which);
+            }
+        }
+        else if (event.type == SDL_EVENT_GAMEPAD_REMOVED)
+        {
+            if (gamepad_ != nullptr && SDL_GetGamepadID(gamepad_) == event.gdevice.which)
+            {
+                SDL_CloseGamepad(gamepad_);
+                gamepad_ = nullptr;
+            }
+        }
+        else if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION)
+        {
+            if (gamepad_ == nullptr || SDL_GetGamepadID(gamepad_) != event.gaxis.which) continue;
+            float v = static_cast<float>(event.gaxis.value) / 32767.0f;
+            if (v > -0.2f && v < 0.2f) v = 0.0f;
+            switch (event.gaxis.axis)
+            {
+                case SDL_GAMEPAD_AXIS_LEFTX: gpLeftX_ = v; break;
+                case SDL_GAMEPAD_AXIS_LEFTY: gpLeftY_ = v; break;
+                case SDL_GAMEPAD_AXIS_RIGHTX: gpRightX_ = v; break;
+                case SDL_GAMEPAD_AXIS_RIGHTY: gpRightY_ = v; break;
+                default: break;
+            }
+        }
+        else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+        {
+            if (gamepad_ == nullptr || SDL_GetGamepadID(gamepad_) != event.gbutton.which) continue;
+            switch (event.gbutton.button)
+            {
+                case SDL_GAMEPAD_BUTTON_SOUTH: gpJump_ = true; break;
+                case SDL_GAMEPAD_BUTTON_EAST: gpShield_ = true; break;
+                case SDL_GAMEPAD_BUTTON_WEST: gpFirePrimary_ = true; break;
+                case SDL_GAMEPAD_BUTTON_NORTH: gpFireSecondary_ = true; break;
+                case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: gpWeaponSelect_ = (gpWeaponSelect_ <= 1) ? 3 : gpWeaponSelect_ - 1; break;
+                case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: gpWeaponSelect_ = (gpWeaponSelect_ >= 3) ? 1 : gpWeaponSelect_ + 1; break;
+                case SDL_GAMEPAD_BUTTON_START:
+                    if (state_ == State::Playing) state_ = State::Paused;
+                    else if (state_ == State::Paused) state_ = State::Playing;
+                    else if (state_ == State::GameOver || state_ == State::Victory)
+                    {
+                        ResetLevel();
+                        state_ = State::Playing;
+                    }
+                    break;
+                case SDL_GAMEPAD_BUTTON_BACK:
+                    if (state_ == State::GameOver || state_ == State::Victory)
+                    {
+                        ResetLevel();
+                        state_ = State::Playing;
+                    }
+                    break;
+                default: break;
+            }
+        }
+        else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_UP)
+        {
+            if (gamepad_ == nullptr || SDL_GetGamepadID(gamepad_) != event.gbutton.which) continue;
+            switch (event.gbutton.button)
+            {
+                case SDL_GAMEPAD_BUTTON_SOUTH: gpJump_ = false; break;
+                case SDL_GAMEPAD_BUTTON_EAST: gpShield_ = false; break;
+                case SDL_GAMEPAD_BUTTON_WEST: gpFirePrimary_ = false; break;
+                case SDL_GAMEPAD_BUTTON_NORTH: gpFireSecondary_ = false; break;
+                default: break;
+            }
+        }
     }
 }
 
@@ -199,13 +285,46 @@ void Game::Update(float deltaTime)
         return;
     }
 
+    PlayerInput input{};
+    if (keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT]) input.moveX -= 1.0f;
+    if (keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]) input.moveX += 1.0f;
+    if (keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]) input.moveY += 1.0f;
+    input.moveX += gpLeftX_;
+    input.moveY += gpLeftY_;
+    if (input.moveX < -1.0f) input.moveX = -1.0f;
+    if (input.moveX > 1.0f) input.moveX = 1.0f;
+
+    // Aim: mouse by default, right stick overrides when active
     float aimX = mouseX_ + cameraX_;
     float aimY = mouseY_ + cameraY_;
+    float rMag = std::sqrt(gpRightX_ * gpRightX_ + gpRightY_ * gpRightY_);
+    if (rMag > 0.2f)
+    {
+        float pcx = player_->GetPosition().x + player_->GetSize().x / 2.0f;
+        float pcy = player_->GetPosition().y + player_->GetSize().y / 2.0f;
+        aimX = pcx + gpRightX_ * 200.0f;
+        aimY = pcy + gpRightY_ * 200.0f;
+    }
+    input.aimX = aimX;
+    input.aimY = aimY;
+    input.firePrimary = mouseLeft_ || gpFirePrimary_;
+    input.fireSecondary = mouseRight_ || gpFireSecondary_;
+    input.jump = keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP] || gpJump_;
+    input.dash = keys[SDL_SCANCODE_SPACE] || gpDash_;
+    input.shield = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT] || gpShield_;
+    if (keys[SDL_SCANCODE_1]) input.weaponSelect = 1;
+    if (keys[SDL_SCANCODE_2]) input.weaponSelect = 2;
+    if (keys[SDL_SCANCODE_3]) input.weaponSelect = 3;
+    if (gpWeaponSelect_ != 0) input.weaponSelect = gpWeaponSelect_;
+    gpWeaponSelect_ = 0;
 
-    player_->HandleInput(keys, aimX, aimY, mouseLeft_, mouseRight_, deltaTime);
+    aimX = input.aimX;
+    aimY = input.aimY;
+
+    player_->HandleInput(input, deltaTime);
 
     // Shooting
-    if (mouseLeft_)
+    if (input.firePrimary)
     {
         player_->FirePrimary(projectiles_, aimX, aimY);
         audio_.Play("shoot");
@@ -213,7 +332,7 @@ void Game::Update(float deltaTime)
         float pcy = player_->GetPosition().y + player_->GetSize().y / 2.0f;
         particles_.Spawn(pcx, pcy, 0, 0, 0.08f, 255, 240, 120, 4.0f);
     }
-    if (mouseRight_)
+    if (input.fireSecondary)
     {
         player_->FireMissile(projectiles_, aimX, aimY);
         audio_.Play("missile");

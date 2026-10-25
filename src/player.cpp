@@ -136,23 +136,17 @@ void Player::UpdateMelee(float deltaTime)
     (void)deltaTime;
 }
 
-void Player::HandleInput(const bool* keys, float aimX, float aimY, bool shoot, bool altShoot, float deltaTime)
+void Player::HandleInput(const PlayerInput& input, float deltaTime)
 {
     (void)deltaTime;
 
-    aimX_ = aimX;
-    aimY_ = aimY;
+    lastInput_ = input;
+    aimX_ = input.aimX;
+    aimY_ = input.aimY;
 
-    // Horizontal input
-    float inputX = 0.0f;
-    if (keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT])
-    {
-        inputX -= 1.0f;
-    }
-    if (keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT])
-    {
-        inputX += 1.0f;
-    }
+    float inputX = input.moveX;
+    if (inputX < -1.0f) inputX = -1.0f;
+    if (inputX > 1.0f) inputX = 1.0f;
 
     float targetSpeed = inputX * maxSpeed_;
     if (shielding_)
@@ -189,7 +183,7 @@ void Player::HandleInput(const bool* keys, float aimX, float aimY, bool shoot, b
         dashTimer_ -= 0.016f;
     }
 
-    if ((keys[SDL_SCANCODE_SPACE]) && dashCooldown_ <= 0.0f && dashTimer_ <= 0.0f)
+    if (input.dash && dashCooldown_ <= 0.0f && dashTimer_ <= 0.0f)
     {
         float dir = (inputX != 0.0f) ? inputX : ((aimX_ > position_.x) ? 1.0f : -1.0f);
         dashTimer_ = 0.18f;
@@ -199,27 +193,23 @@ void Player::HandleInput(const bool* keys, float aimX, float aimY, bool shoot, b
     }
 
     // Jump
-    if ((keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]) && grounded_)
+    if (input.jump && grounded_)
     {
         velocity_.y = -jumpSpeed_;
         grounded_ = false;
     }
 
     // Shield
-    shielding_ = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
+    shielding_ = input.shield;
 
     // Weapon select
-    if (keys[SDL_SCANCODE_1]) weapon_ = 0;
-    if (keys[SDL_SCANCODE_2]) weapon_ = 1;
-    if (keys[SDL_SCANCODE_3]) weapon_ = 2;
+    if (input.weaponSelect == 1) weapon_ = 0;
+    if (input.weaponSelect == 2) weapon_ = 1;
+    if (input.weaponSelect == 3) weapon_ = 2;
 
     // Cooldowns
     shootCooldown_ -= 0.016f;
     punchCooldown_ -= 0.016f;
-
-    // Shooting handled in Update with projectile list
-    (void)shoot;
-    (void)altShoot;
 }
 
 void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projectile>& projectiles)
@@ -246,8 +236,7 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
 
     // Vertical
     bool hovering = false;
-    const bool* keys = SDL_GetKeyboardState(nullptr);
-    if (!grounded_ && (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]) && fuel_ > 0.0f)
+    if (!grounded_ && lastInput_.jump && fuel_ > 0.0f)
     {
         hovering = true;
         UpdateHover(deltaTime);

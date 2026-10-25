@@ -108,6 +108,21 @@ private:
     bool prevMouseLeft_ = false;
     bool prevMouseRight_ = false;
 
+    // Controller
+    SDL_Gamepad* gamepad_ = nullptr;
+    float gpLeftX_ = 0.0f;
+    float gpLeftY_ = 0.0f;
+    float gpRightX_ = 0.0f;
+    float gpRightY_ = 0.0f;
+    bool gpFirePrimary_ = false;
+    bool gpFireSecondary_ = false;
+    bool gpJump_ = false;
+    bool gpDash_ = false;
+    bool gpShield_ = false;
+    int gpWeaponSelect_ = 0;
+    bool gpPause_ = false;
+    bool gpRestart_ = false;
+
     struct Spawn { std::string type; float x; float y; };
     std::vector<Spawn> spawns_;
 

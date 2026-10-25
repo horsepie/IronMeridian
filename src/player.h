@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "entity.h"
+#include "player_input.h"
 #include "projectile.h"
 #include "projectile_pool.h"
 #include "tilemap.h"
@@ -37,7 +38,7 @@ public:
     bool LoadTexture(SDL_Renderer* renderer, const std::string& path);
     bool LoadArmTexture(SDL_Renderer* renderer, const std::string& path);
 
-    void HandleInput(const bool* keys, float aimX, float aimY, bool shoot, bool altShoot, float deltaTime);
+    void HandleInput(const PlayerInput& input, float deltaTime);
     void Update(float deltaTime, PixelTerrain& terrain, std::vector<Projectile>& projectiles);
     void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const override;
 
@@ -104,6 +105,8 @@ private:
 
     float aimX_ = 0.0f;
     float aimY_ = 0.0f;
+
+    PlayerInput lastInput_{};
 
 #ifdef HAVE_SDL_IMAGE
     SDL_Texture* texture_ = nullptr;
