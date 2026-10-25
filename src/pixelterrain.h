@@ -20,7 +20,7 @@ public:
     bool IsSolid(int px, int py) const;
     void CarveCircle(int cx, int cy, int radius);
 
-    void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const;
+    void Render(SDL_Renderer* renderer, float cameraX, float cameraY);
 
     // For entity collision: check if any solid in rect (screen coords)
     bool RectSolid(float x, float y, float w, float h) const;
@@ -32,6 +32,10 @@ private:
     std::vector<uint8_t> solid_;
     std::vector<Uint32> color_;
     SDL_Texture* texture_ = nullptr;
+
+    bool dirtyFull_ = true;
+    bool hasDirty_ = false;
+    int dirtyX_ = 0, dirtyY_ = 0, dirtyW_ = 0, dirtyH_ = 0;
 
     void RebuildTexture(SDL_Renderer* renderer);
     void UpdateTextureRect(SDL_Renderer* renderer, int x, int y, int w, int h);

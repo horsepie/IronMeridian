@@ -810,6 +810,12 @@ bool Game::LoadLevel(const std::string& path)
         Spawn sp;
         if (iss >> sp.type >> sp.x >> sp.y)
         {
+            if (sp.x < 0 || sp.y < 0 ||
+                sp.x >= tileMap_.GetWidth() || sp.y >= tileMap_.GetHeight())
+            {
+                SDL_Log("LoadLevel: spawn out of bounds: %s %.0f %.0f", sp.type.c_str(), sp.x, sp.y);
+                continue;
+            }
             spawns_.push_back(sp);
         }
     }

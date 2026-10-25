@@ -23,15 +23,15 @@ bool TileMap::LoadFromFile(const std::string& path)
         }
         if (line.find("width=") == 0)
         {
-            width_ = std::stoi(line.substr(6));
+            try { width_ = std::stoi(line.substr(6)); } catch (...) { width_ = 0; }
         }
         else if (line.find("height=") == 0)
         {
-            height_ = std::stoi(line.substr(7));
+            try { height_ = std::stoi(line.substr(7)); } catch (...) { height_ = 0; }
         }
         else if (line.find("tilesize=") == 0)
         {
-            tileSize_ = std::stoi(line.substr(9));
+            try { tileSize_ = std::stoi(line.substr(9)); } catch (...) { tileSize_ = 0; }
         }
         else if (line == "tiles:")
         {
@@ -54,10 +54,26 @@ bool TileMap::LoadFromFile(const std::string& path)
 
     tiles_.assign(static_cast<std::size_t>(width_) * height_, Tile{});
 
-    for (int y = 0; y < height_ && y < static_cast<int>(tileRows.size()); ++y)
+    if (width_ <= 0 || height_ <= 0 || tileSize_ <= 0)
+    {
+        return false;
+    }
+    if (static_cast<int>(tileRows.size()) < height_)
+    {
+        return false;
+    }
+    for (int y = 0; y < height_; ++y)
+    {
+        if (static_cast<int>(tileRows[y].size()) < width_)
+        {
+            return false;
+        }
+    }
+
+    for (int y = 0; y < height_; ++y)
     {
         const std::string& row = tileRows[y];
-        for (int x = 0; x < width_ && x < static_cast<int>(row.size()); ++x)
+        for (int x = 0; x < width_; ++x)
         {
             Tile& t = tiles_[static_cast<std::size_t>(y) * width_ + x];
             char c = row[x];

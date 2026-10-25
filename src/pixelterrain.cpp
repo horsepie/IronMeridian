@@ -6,6 +6,8 @@
 
 bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* renderer, int scale)
 {
+    dirtyFull_ = true;
+    hasDirty_ = false;
     scale_ = scale;
     width_ = tileMap.GetPixelWidth() / scale_;
     height_ = tileMap.GetPixelHeight() / scale_;
@@ -54,6 +56,8 @@ bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* rendere
     SDL_SetTextureScaleMode(texture_, SDL_SCALEMODE_NEAREST);
 
     RebuildTexture(renderer);
+    dirtyFull_ = false;
+    hasDirty_ = false;
     return true;
 }
 
@@ -92,16 +96,39 @@ void PixelTerrain::CarveCircle(int cx, int cy, int radius)
         }
     }
 
-    // Update texture region
-    // We'll update full texture for simplicity
+    // Track dirty region for incremental texture upload
+    if (!hasDirty_)
+    {
+        dirtyX_ = minX; dirtyY_ = minY; dirtyW_ = maxX - minX + 1; dirtyH_ = maxY - minY + 1;
+        hasDirty_ = true;
+    }
+    else
+    {
+        int nx = std::min(dirtyX_, minX);
+        int ny = std::min(dirtyY_, minY);
+        int nx2 = std::max(dirtyX_ + dirtyW_ - 1, maxX);
+        int ny2 = std::max(dirtyY_ + dirtyH_ - 1, maxY);
+        dirtyX_ = nx; dirtyY_ = ny; dirtyW_ = nx2 - nx + 1; dirtyH_ = ny2 - ny + 1;
+    }
 }
 
-void PixelTerrain::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
+void PixelTerrain::Render(SDL_Renderer* renderer, float cameraX, float cameraY)
 {
     if (texture_ == nullptr) return;
 
-    // Update texture from color_ each frame? To avoid stale, update dirty? We'll update full on render (costly but okay for now)
-    SDL_UpdateTexture(texture_, nullptr, color_.data(), width_ * sizeof(Uint32));
+    if (dirtyFull_)
+    {
+        RebuildTexture(renderer);
+        dirtyFull_ = false;
+        hasDirty_ = false;
+    }
+    else if (hasDirty_)
+    {
+        SDL_Rect rect{dirtyX_, dirtyY_, dirtyW_, dirtyH_};
+        const Uint32* ptr = color_.data() + dirtyY_ * width_ + dirtyX_;
+        SDL_UpdateTexture(texture_, &rect, ptr, width_ * sizeof(Uint32));
+        hasDirty_ = false;
+    }
 
     SDL_FRect dst{-cameraX, -cameraY,
                   static_cast<float>(width_ * scale_),
