@@ -311,10 +311,10 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
     bool moving = std::fabs(velocity_.x) > 10.0f || std::fabs(velocity_.y) > 10.0f;
     if (moving)
     {
-        if (frameTimer_ > 0.12f)
+        if (frameTimer_ > 0.10f)
         {
             frameTimer_ = 0.0f;
-            frame_ = (frame_ + 1) % 3;
+            frame_ = (frame_ + 1) % frameCount_;
         }
     }
     else
@@ -345,7 +345,8 @@ void Player::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
     {
         SDL_FRect src{static_cast<float>(frame_ * frameWidth_), 0.0f,
                      static_cast<float>(frameWidth_), size_.y};
-        SDL_RenderTexture(renderer, texture_, &src, &rect);
+        SDL_FlipMode flip = (velocity_.x < 0.0f) ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+        SDL_RenderTextureRotated(renderer, texture_, &src, &rect, 0.0, nullptr, flip);
     }
     else
 #endif

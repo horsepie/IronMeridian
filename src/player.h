@@ -69,16 +69,18 @@ public:
 
 private:
 
+    void ApplyHorizontalMovement(float inputX, float deltaTime);
+
     int screenWidth_ = 800;
 
     int frame_ = 0;
     float frameTimer_ = 0.0f;
-    int frameCount_ = 4;
-    int frameWidth_ = 32;
+    int frameCount_ = 12;
+    int frameWidth_ = 93;
     int screenHeight_ = 600;
 
-    float colliderW_ = 14.0f;
-    float colliderH_ = 20.0f;
+    float colliderW_ = 45.0f;
+    float colliderH_ = 70.0f;
 
     float accel_ = 900.0f;
     float maxSpeed_ = 260.0f;
