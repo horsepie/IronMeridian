@@ -62,10 +62,6 @@ void ParticleSystem::Update(float deltaTime, TileMap& tiles)
             p.y -= p.vy * deltaTime;
             p.vx *= -0.4f;
             p.vy *= -0.4f;
-            if (std::fabs(p.vx) + std::fabs(p.vy) < 20.0f)
-            {
-                p.active = false;
-            }
         }
         p.life -= deltaTime;
         if (p.life <= 0.0f)

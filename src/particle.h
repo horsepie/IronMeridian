@@ -31,6 +31,9 @@ public:
     void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const;
     void Clear();
 
+    const std::vector<Particle>& GetParticles() const { return particles_; }
+    std::vector<Particle>& GetParticles() { return particles_; }
+
 private:
     std::vector<Particle> particles_;
 };
