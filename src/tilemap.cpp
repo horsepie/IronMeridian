@@ -82,12 +82,28 @@ bool TileMap::LoadFromFile(const std::string& path)
                 t.type = 1;
                 t.hp = 5;
                 t.maxHp = 5;
+                t.hardness = 255;
             }
             else if (c == 'D')
             {
                 t.type = 2;
                 t.hp = 3;
                 t.maxHp = 3;
+                t.hardness = 1;
+            }
+            else if (c == 'R')
+            {
+                t.type = 3;
+                t.hp = 5;
+                t.maxHp = 5;
+                t.hardness = 4;
+            }
+            else if (c == 'X')
+            {
+                t.type = 4;
+                t.hp = 5;
+                t.maxHp = 5;
+                t.hardness = 255;
             }
             else
             {
@@ -106,7 +122,7 @@ bool TileMap::IsSolid(int tx, int ty) const
         return true; // world bounds are solid
     }
     const Tile& t = tiles_[static_cast<std::size_t>(ty) * width_ + tx];
-    return t.type == 1 || t.type == 2;
+    return t.type != 0;
 }
 
 bool TileMap::IsDestructible(int tx, int ty) const
@@ -115,7 +131,8 @@ bool TileMap::IsDestructible(int tx, int ty) const
     {
         return false;
     }
-    return tiles_[static_cast<std::size_t>(ty) * width_ + tx].type == 2;
+    const Tile& t = tiles_[static_cast<std::size_t>(ty) * width_ + tx];
+    return t.type == 2 || t.type == 3;
 }
 
 void TileMap::DamageTile(int tx, int ty, int damage)
@@ -125,13 +142,13 @@ void TileMap::DamageTile(int tx, int ty, int damage)
         return;
     }
     Tile& t = tiles_[static_cast<std::size_t>(ty) * width_ + tx];
-    if (t.type != 1 && t.type != 2)
+    if (t.type != 2 && t.type != 3)
     {
         return;
     }
     if (t.maxHp == 0)
     {
-        t.hp = t.maxHp = (t.type == 1 ? 5 : 3);
+        t.hp = t.maxHp = (t.type == 2 ? 3 : 5);
     }
     t.hp -= damage;
     if (t.hp <= 0)

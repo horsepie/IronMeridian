@@ -22,10 +22,12 @@ public:
     bool IsFromPlayer() const { return fromPlayer_; }
     ProjectileType GetType() const { return type_; }
     int GetDamage() const { return damage_; }
+    int GetPower() const { return power_; }
 
 private:
     bool fromPlayer_ = true;
     ProjectileType type_ = ProjectileType::Bullet;
     int damage_ = 1;
+    int power_ = 1;
     float lifetime_ = 2.0f;
 };

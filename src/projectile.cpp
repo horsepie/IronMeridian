@@ -14,16 +14,19 @@ Projectile::Projectile(float x, float y, float vx, float vy, int damage, bool fr
     {
         size_ = {8.0f, 8.0f};
         lifetime_ = 3.0f;
+        power_ = 4;
     }
     else if (type_ == ProjectileType::Laser)
     {
         size_ = {16.0f, 4.0f};
         lifetime_ = 0.15f;
+        power_ = 1;
     }
     else
     {
         size_ = {6.0f, 6.0f};
         lifetime_ = 1.5f;
+        power_ = 1;
     }
     active_ = true;
 }
@@ -43,16 +46,19 @@ void Projectile::Reset(float x, float y, float vx, float vy, int damage, bool fr
     {
         size_ = {8.0f, 8.0f};
         lifetime_ = 3.0f;
+        power_ = 4;
     }
     else if (type_ == ProjectileType::Laser)
     {
         size_ = {16.0f, 4.0f};
         lifetime_ = 0.15f;
+        power_ = 1;
     }
     else
     {
         size_ = {6.0f, 6.0f};
         lifetime_ = 1.5f;
+        power_ = 1;
     }
 }
 

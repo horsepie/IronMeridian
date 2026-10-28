@@ -229,9 +229,11 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
                       colliderW_, colliderH_};
     if (PixelsSolid(terrain, cbounds))
     {
-        // revert
+        // Slide along the wall instead of a dead stop: retain a fraction of
+        // horizontal velocity so the player drifts down the surface under gravity.
         position_.x -= velocity_.x * deltaTime;
-        velocity_.x = 0.0f;
+        velocity_.x *= 0.15f;
+        if (std::fabs(velocity_.x) < 5.0f) velocity_.x = 0.0f;
     }
 
     // Vertical

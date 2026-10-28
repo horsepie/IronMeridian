@@ -377,6 +377,7 @@ void Game::Update(float deltaTime)
             carve.cx = static_cast<int>(cx);
             carve.cy = static_cast<int>(cy);
             carve.radius = 12;
+            carve.power = p.GetPower();
             eventQueue_.push_back(carve);
 
             GameEvent explosion{};
@@ -539,7 +540,7 @@ void Game::FlushEvents()
         switch (ev.type)
         {
             case GameEvent::Type::TerrainCarved:
-                pixelTerrain_.CarveCircle(ev.cx, ev.cy, ev.radius);
+                pixelTerrain_.Carve(ev.cx, ev.cy, ev.radius, ev.radius, ev.power, PixelTerrain::CarveShape::Circle);
                 break;
             case GameEvent::Type::Explosion:
                 particles_.SpawnExplosion(ev.x, ev.y, ev.count);

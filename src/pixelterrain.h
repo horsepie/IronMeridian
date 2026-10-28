@@ -1,15 +1,20 @@
 #pragma once
 
 #include <SDL3/SDL.h>
+#include <cstdint>
 #include <vector>
-#include <string>
-
-#include "tilemap.h"
 
 class PixelTerrain
 {
 public:
-    bool InitFromTileMap(const TileMap& tileMap, SDL_Renderer* renderer, int scale = 2);
+    enum class CarveShape
+    {
+        Circle,
+        Ellipse,
+        Irregular
+    };
+
+    bool InitFromTileMap(const class TileMap& tileMap, SDL_Renderer* renderer, int scale = 2);
 
     int GetWidth() const { return width_; }   // terrain pixels
     int GetHeight() const { return height_; }
@@ -18,7 +23,7 @@ public:
     int GetPixelHeight() const { return height_ * scale_; }
 
     bool IsSolid(int px, int py) const;
-    void CarveCircle(int cx, int cy, int radius);
+    void Carve(int cx, int cy, int radiusX, int radiusY, int power, CarveShape shape);
 
     void Render(SDL_Renderer* renderer, float cameraX, float cameraY);
 
@@ -30,6 +35,7 @@ private:
     int height_ = 0;
     int scale_ = 2;
     std::vector<uint8_t> solid_;
+    std::vector<uint8_t> hardness_;
     std::vector<Uint32> color_;
     SDL_Texture* texture_ = nullptr;
 

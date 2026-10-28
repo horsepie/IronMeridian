@@ -87,6 +87,7 @@ private:
     {
         enum class Type { TerrainCarved, Explosion, SpawnPickup, CameraShake } type = Type::Explosion;
         int cx = 0, cy = 0, radius = 0;
+        int power = 1;
         float x = 0.0f, y = 0.0f;
         int count = 0;
         float duration = 0.0f, magnitude = 0.0f;

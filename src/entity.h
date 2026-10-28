@@ -23,6 +23,13 @@ public:
     void SetActive(bool value) { active_ = value; }
     void SetPosition(float x, float y) { position_.x = x; position_.y = y; }
 
+    // Pixel-based physics: apply an impulse (e.g. from an explosion).
+    void ApplyKnockback(float vx, float vy)
+    {
+        velocity_.x += vx;
+        velocity_.y += vy;
+    }
+
     SDL_FRect GetBounds() const
     {
         return SDL_FRect{position_.x, position_.y, size_.x, size_.y};

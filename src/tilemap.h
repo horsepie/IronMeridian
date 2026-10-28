@@ -1,6 +1,7 @@
 #pragma once
 
 #include <SDL3/SDL.h>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -8,9 +9,10 @@
 
 struct Tile
 {
-    int type = 0; // 0 empty, 1 solid, 2 destructible
+    int type = 0; // 0 empty, 1 solid indestructible, 2 destructible, 3 reinforced, 4 indestructible distinct
     int hp = 0;
     int maxHp = 0;
+    uint8_t hardness = 0; // 0 empty, 1 fragile, 4 reinforced, 255 indestructible
 };
 
 class TileMap
