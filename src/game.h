@@ -124,9 +124,6 @@ private:
     bool gpPause_ = false;
     bool gpRestart_ = false;
 
-    struct Spawn { std::string type; float x; float y; };
-    std::vector<Spawn> spawns_;
-
 #ifdef HAVE_SDL_TTF
     TTF_Font* font_ = nullptr;
 #endif

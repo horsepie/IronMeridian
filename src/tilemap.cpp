@@ -77,6 +77,9 @@ bool TileMap::LoadFromFile(const std::string& path)
         {
             Tile& t = tiles_[static_cast<std::size_t>(y) * width_ + x];
             char c = row[x];
+            t.entityX = x * tileSize_;
+            t.entityY = y * tileSize_;
+
             if (c == '#')
             {
                 t.type = 1;
@@ -108,6 +111,26 @@ bool TileMap::LoadFromFile(const std::string& path)
             else
             {
                 t.type = 0;
+            }
+
+            // Inline entity characters replace the tile cell (entity stands on empty floor).
+            switch (c)
+            {
+                case 'P': t.entityType = EntityType::Player; t.type = 0; break;
+                case 'S': t.entityType = EntityType::Soldier; t.type = 0; break;
+                case 'T': t.entityType = EntityType::Turret; t.type = 0; break;
+                case 'N': t.entityType = EntityType::Drone; t.type = 0; break;
+                case 'K': t.entityType = EntityType::Tank; t.type = 0; break;
+                case 'B': t.entityType = EntityType::Boss; t.type = 0; break;
+                case 'H': t.entityType = EntityType::Health; t.type = 0; break;
+                case 'A': t.entityType = EntityType::Ammo; t.type = 0; break;
+                case 'W': t.entityType = EntityType::Power; t.type = 0; break;
+                default: break;
+            }
+
+            if (t.entityType != EntityType::None)
+            {
+                entities_.push_back({t.entityType, x, y});
             }
         }
     }
@@ -165,6 +188,15 @@ int TileMap::GetTileType(int tx, int ty) const
         return 1;
     }
     return tiles_[static_cast<std::size_t>(ty) * width_ + tx].type;
+}
+
+EntityType TileMap::GetTileEntityType(int tx, int ty) const
+{
+    if (tx < 0 || ty < 0 || tx >= width_ || ty >= height_)
+    {
+        return EntityType::None;
+    }
+    return tiles_[static_cast<std::size_t>(ty) * width_ + tx].entityType;
 }
 
 bool TileMap::CollideAABB(const SDL_FRect& bounds, Vec2& /*outNormal*/) const
