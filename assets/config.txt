@@ -1,3 +1,0 @@
-title=Iron Meridian
-width=320
-height=240

@@ -346,6 +346,12 @@ void Game::SpawnEntitiesFromTileMap()
         player_->LoadArmTexture(renderer_, "assets/arm.png");
     }
 #endif
+
+    // Align the player's feet with the top of the spawn tile so the sprite
+    // stands on the ground rather than spawning partially beneath it. The
+    // tile-map coordinate is the top-left of the cell; offset upward by the
+    // (now capped) sprite height.
+    player_->SetPosition(px, py - player_->GetSize().y);
 }
 
 void Game::SyncEditorToGame()

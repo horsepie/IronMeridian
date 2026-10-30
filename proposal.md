@@ -46,7 +46,6 @@ Scope is limited to a single level with destructible environments.
 ## 8. External Libraries
 - SDL3 (required).
 - SDL3_ttf and SDL3_image (optional, auto-detected).
-- irrKlang (optional audio, subject to permission).
 
 ## 9. Intended Use of AI
 AI may be used for sprite generation, UI assets, code assistance, refactoring and optimisation suggestions. All output is reviewed, tested and integrated manually. Usage is recorded in the AI Development Log.
@@ -72,5 +71,8 @@ Entity (abstract)
 - DestructibleTile
 Components: Weapon, Health, PhysicsBody
 Systems: Input, Physics, Combat, Destruction, Render
-EOF
-echo done
+
+## Deviations from Proposal
+- The proposal sketched an ECS architecture; the implemented codebase uses an OOP `Entity` hierarchy instead, retaining ECS ideas as components/systems within the design notes.
+- External libraries Flecs, pocketmod and QOI were not added; only SDL3 (plus optional SDL3_ttf/SDL3_image) to keep dependencies minimal for VS2022.
+- A second level (level2.txt) was added beyond the single-level scope to validate multi-level loading support.

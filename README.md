@@ -1,43 +1,106 @@
-# SDL3 C++ Game Template
+# Iron Meridian (COMP3016 Coursework Prototype)
 
-A minimal, OOP-structured starter project for COMP3016 Assignment A (SDL3 + modern C++).
+A 2D side-scrolling twin-stick mecha shooter prototype built with SDL3 and modern C++17 (OOP). Pilots a prototype assault suit through a collapsing industrial fortress, fighting enemies and bosses with destructible pixel terrain, procedural audio, and retro 640x360 presentation.
 
-## Build (Linux / Makefile)
+Developed for **COMP3016: Immersive Game Technologies** coursework. Built and tested in **Visual Studio 2022** on Windows.
 
-```bash
-make            # build
-make run        # build and run
-make clean      # clean
-```
-
-Object files are placed in `build/`. Requires SDL3 development headers. Optional: SDL3_ttf / SDL3_image (auto-detected via pkg-config). A font (`assets/font.ttf`) and player sprite (`assets/guy.png`) are vendored for convenience.
-
-## Build (Windows / Visual Studio 2022)
-
-1. Create an empty C++ project.
-2. Add all files under `src/` to the project.
-3. Set C++ standard to C++17 (or later).
-4. Add SDL3 (and optionally SDL3_ttf / SDL3_image) include and lib directories.
-5. Link `SDL3.lib` (plus `SDL3_ttf.lib`, `SDL3_image.lib` if used).
-6. Copy required DLLs next to the executable.
-7. Place the `assets/` folder next to the executable.
+## Gameplay
+- Traverse handcrafted, destructible levels using momentum, dash, hover and shield.
+- Twin-stick aiming (mouse or controller) with swappable weapons (Vulcan, Laser, Punch) and missiles.
+- Carve terrain with explosions to open routes and reveal pickups.
+- Fight turrets, soldiers, tanks, drones, a miniboss and a final boss.
+- Reach checkpoints and the extraction point to complete a level.
 
 ## Controls
+| Input | Action |
+|-------|--------|
+| WASD / Arrow keys | Move |
+| Mouse or right stick | Aim |
+| Left click / primary fire | Fire weapon (Vulcan / Laser / Punch) |
+| Right click | Fire missile |
+| 1 / 2 / 3 | Select weapon |
+| Space | Dash |
+| Shift | Shield |
+| W (airborne) | Hover (jetpack) |
+| P | Pause |
+| R | Restart (after game over / victory) |
+| ESC | Quit |
+| Middle-click | Hoover mode (vacuum debris to refuel) |
 
-- WASD / Arrow keys: move player
-- P: pause / resume
-- ESC / window close: quit
+## Build & Run (Visual Studio 2022 — coursework platform)
+
+1. Open `IronMeridian.sln` in Visual Studio 2022.
+2. Select configuration **Release | x64** (or Debug | x64).
+3. Press **Ctrl+Shift+B** to build, or **F5** to run.
+4. On first run, the PostBuild step copies the SDL3 DLLs and `assets/` folder next to the executable, so the game runs standalone from `IronMeridian/bin/`.
+
+### What the solution already configures
+- SDL3, SDL3_image and SDL3_ttf are bundled under `SDL3/` in the repo root.
+- Include and library paths point to `$(SolutionDir)SDL3\...`.
+- `SDL3.lib`, `SDL3_image.lib`, `SDL3_ttf.lib` are linked.
+- SDL DLLs are copied to the output directory after each build via PostBuildEvent.
+- The `assets/` folder is copied to the output directory after each build.
+- C++ standard: **C++17**, Warning Level 3, Conformance Mode on.
+
+### Build outputs
+```
+IronMeridian/bin/          (or x64/Release depending on config)
+  IronMeridian.exe
+  SDL3.dll
+  SDL3_image.dll
+  SDL3_ttf.dll
+  assets/                  (config, levels, sprites, sounds)
+```
+
+## Build & Run (Linux — optional, Makefile)
+
+```bash
+make            # build sdl3_game_template
+make run        # build and run
+make clean      # remove build artifacts
+```
+
+Requires SDL3 development headers. Optional SDL3_ttf / SDL3_image are auto-detected via `pkg-config`.
 
 ## Project Structure
+```
+IronMeridian.sln             Visual Studio 2022 solution
+IronMeridian/                VS project
+  IronMeridian.vcxproj       Project file (SDL3 paths, DLL/asset copy)
+  IronMeridian.vcxproj.filters Source/header file groupings
+  src/                       C++17 source and headers
+    main.cpp                 Entry point
+    game.cpp/.h              Game loop, window, renderer, level loading, camera, event queue
+    player.cpp/.h            Player movement, combat, state machine, weapons
+    enemy.cpp/.h             Enemy types and AI
+    entity.cpp/.h            Base entity class
+    projectile.cpp/.h        Projectiles
+    projectile_pool.cpp/.h   Object pool for projectiles
+    particle.cpp/.h          Particle system
+    pickup.cpp/.h            Pickups
+    pixelterrain.cpp/.h      Pixel-based destructible terrain and collision
+    tilemap.cpp/.h           Level layout and spawn parsing
+    file_manager.cpp/.h      Key=value config and level loading
+    audiomanager.cpp/.h      SDL3 audio playback
+    editor.cpp/.h            In-game level editor
+    player_input.h           Normalised input (keyboard/mouse/controller)
+  assets/                    config.txt, level1.txt, level2.txt, levels/, sounds/, sprites, source .blend files
+SDL3/                        Bundled SDL3, SDL3_image, SDL3_ttf SDK (headers, libs, DLLs)
+docs/                        AI development log, architecture, asset pipeline, playtesting
+proposal.md                  Week 2 coursework proposal
+report.md                    Coursework report
+```
 
-```
-src/
-  main.cpp
-  game.h / game.cpp
-  game_object.h / game_object.cpp
-  player.h / player.cpp
-  file_manager.h / file_manager.cpp
-assets/
-  config.txt
-build/          (generated)
-```
+## Dependencies
+- **SDL3** (required) — bundled under `SDL3/`
+- **SDL3_image** (optional sprites) — bundled under `SDL3/`
+- **SDL3_ttf** (optional text) — bundled under `SDL3/`
+- irrKlang not used; all audio via SDL3
+
+## Submission notes
+- Source code compiles in VS2022 with no warnings at Warning Level 3 / C++17.
+- All dependencies (SDL3 headers, import libraries and DLLs) are included in the repo so the marker can build and run on the lab machine (SMB102).
+- AI use is declared in `docs/AI_DEVELOPMENT_LOG.md`; all generated code was reviewed, compiled and tested before integration.
+
+## Repository
+Public GitHub: https://github.com/horsepie/IronMeridian

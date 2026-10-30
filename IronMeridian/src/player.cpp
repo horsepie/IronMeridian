@@ -62,8 +62,14 @@ bool Player::LoadTexture(SDL_Renderer* renderer, const std::string& path)
     if (w > 0.0f && h > 0.0f)
     {
         frameWidth_ = static_cast<int>(w) / frameCount_;
-        size_.x = static_cast<float>(frameWidth_);
-        size_.y = h;
+        // Cap the rendered sprite to a reasonable size so the player isn't
+        // visually larger than a tile cell. Preserve aspect ratio.
+        constexpr float kMaxSpriteSize = 64.0f;
+        float scale = 1.0f;
+        if (w > kMaxSpriteSize) scale = kMaxSpriteSize / w;
+        if (h * scale > kMaxSpriteSize) scale = kMaxSpriteSize / h;
+        size_.x = w * scale;
+        size_.y = h * scale;
     }
     return true;
 #else

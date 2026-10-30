@@ -1,67 +1,106 @@
 # Iron Meridian - Coursework Report
 
 ## Repository and Video
-- Public GitHub repository: (add link)
-- Demonstration video (max 10 minutes, 1080p, unlisted YouTube): (add link)
+- Public GitHub repository: https://github.com/horsepie/IronMeridian
+- Demonstration video (max 10 minutes, 1080p, unlisted YouTube): [ADD YOUTUBE LINK HERE]
 
 ## Week 2 Proposal and Deviations
-See `proposal.md`. Deviations:
-- The proposal sketched an ECS architecture; the coursework requires OOP, so an `Entity` hierarchy is used instead. ECS ideas are retained as components/systems in the design notes.
-- External libraries (Flecs, pocketmod, QOI) were not added; only SDL3 (plus optional SDL3_ttf/SDL3_image) to keep dependencies minimal.
-- Second level added beyond the single-level scope to validate multi-level support.
+See `proposal.md`. Deviations from the Week 2 proposal:
+- **Architecture:** The proposal sketched an ECS architecture; the coursework requires OOP, so an `Entity` hierarchy is used instead. ECS ideas are retained as components/systems within the design notes (Weapon, Health, PhysicsBody components; Input, Physics, Combat, Destruction, Rendering systems).
+- **External libraries:** Flecs, pocketmod and QOI were not added; only SDL3 (plus optional SDL3_ttf/SDL3_image) to keep dependencies minimal for VS2022.
+- **Scope:** A second level (`assets/level2.txt`) was added beyond the proposed single level to validate multi-level loading support.
+- **Feature added post-playtesting:** A debris-cleanup/hoover ability was added after friends reported that leftover rubble cluttered levels and made traversal frustrating (see Playtesting Evidence and Reflection).
 
 ## Gameplay Description
-Twin-stick side-scrolling mecha shooter. The player traverses destructible industrial levels, fights turrets, drones, soldiers, tanks, and a boss, collects pickups, and progresses through two levels.
+Iron Meridian is a 2D side-scrolling twin-stick mecha shooter. The player pilots a prototype assault suit through collapsing industrial levels, fighting turrets, soldiers, tanks, drones, a miniboss and a final boss. Movement uses momentum, dash, hover (jetpack) and shield. Combat uses twin-stick aiming (mouse or controller) with swappable weapons (Vulcan, Laser, Punch) and missiles. Terrain is pixel-based and destructible: explosions carve routes, reveal secrets and power-ups, and collapsing rubble can damage entities. The player collects health and weapon pickups, reaches checkpoints, and extracts at the end of each level.
 
 ## Dependencies
-- SDL3 (required)
-- SDL3_ttf (optional text)
-- SDL3_image (optional sprites)
+- **SDL3** (required) — bundled under `SDL3/`
+- **SDL3_image** (optional sprites) — bundled under `SDL3/`
+- **SDL3_ttf** (optional text) — bundled under `SDL3/`
+- irrKlang not used; all audio via SDL3.
 
 ## Use of AI
-AI (opencode) was used for code generation, refactoring, documentation, and planning. See `docs/AI_DEVELOPMENT_LOG.md`.
+AI (opencode) was used for code generation, refactoring, documentation and planning. All use is declared in `docs/AI_DEVELOPMENT_LOG.md` and mapped to the acceptable categories (creating game assets, code assistant, programming testing, readme/report crafting).
 
-## Game Programming Patterns
-- State (player state machine)
-- Object Pool (projectiles, particles)
-- Event Queue (destruction/explosions)
-- Component-style entity hierarchy
+## Game Programming Patterns (following Robert Nystrom)
+- **State:** `Player` state machine (Idle, Run, Jump, Fall, Hover, Dash, Shield, Melee, Dead).
+- **Object Pool:** `ProjectilePool` (512 projectiles) and pooled `ParticleSystem`.
+- **Event Queue:** `Game::eventQueue_` for destruction/explosion/camera-shake events, processed each frame.
+- **Component-style entity hierarchy:** `Entity` base with `Player`, `Enemy`, `Projectile`, `Pickup`, `DestructibleTile` subclasses; components for Weapon, Health, PhysicsBody.
 
 ## Mechanics and Coding Approach
-- Movement: acceleration, friction, jump, dash, hover, shield.
-- Combat: twin-stick aiming, Vulcan/Laser/Punch, missiles.
-- Destruction: pixel terrain carving on impact.
-- Collision: per-axis resolution against `PixelTerrain`.
-- File loading: config and levels parsed at runtime.
+- **Movement:** acceleration/friction, jump, dash, hover (fuel-limited jetpack), shield.
+- **Combat:** twin-stick aiming, Vulcan/Laser/Punch weapons with power-up tiers, missiles.
+- **Destruction:** pixel terrain carving on impact/explosion; unsupported terrain collapses into debris; debris piles up (redeposit) and can be vacuumed.
+- **Collision:** per-axis AABB resolution against `PixelTerrain`.
+- **File loading:** `assets/config.txt` and `assets/level1.txt`/`level2.txt` parsed at runtime by `file_manager`.
+- **Audio:** procedural square-wave SFX with pitch variation, distance attenuation and overlapping playback via `AudioManager`.
+- **Input:** normalised `PlayerInput` for keyboard/mouse and optional SDL3 gamepad twin-stick.
 
 ## UML Design Diagram (Textual)
 ```
 Game
-- Player (Entity)
-- Enemy (Entity)
-- Projectile (Entity, pooled)
-- Pickup (Entity)
-- ParticleSystem (pooled)
-- PixelTerrain
-- TileMap
+- Level: TileMap, PixelTerrain, Camera, Spawners
+- std::vector<std::unique_ptr<Entity>>
+- ProjectilePool
+- ParticleSystem
 - AudioManager
+- Editor (in-game level editor)
+
+Entity (abstract)
+- Player
+- Enemy
+- Projectile (pooled)
+- Pickup
+- DestructibleTile
+
+Components: Weapon, Health, PhysicsBody
+Systems: Input, Physics, Combat, Destruction, Rendering
+
+Patterns (Nystrom): State, Object Pool, Event Queue, Component, Factory
 ```
 
 ## Sample Screens
-(Add screenshots)
+Screenshots are captured during playtesting and stored under `docs/playtesting/screenshots/`. Add in-game captures here (title screen, level 1 vertical shaft, boss fight, terrain destruction in action).
 
 ## Exception Handling and Test Cases
-- `LoadLevel` returns bool and logs failures.
-- `TileMap::LoadFromFile` validates dimensions and row counts.
-- Missing audio is non-fatal.
-- Out-of-bounds spawns are skipped with a log.
+- `Game::LoadLevel` / `TileMap::LoadFromFile` return `bool` and log failures; missing/invalid level files do not crash the game.
+- `TileMap::LoadFromFile` validates grid dimensions and row counts before use.
+- Missing audio files are non-fatal; `AudioManager` continues without sound.
+- Out-of-bounds entity spawns are skipped with a log message.
+- SDL init errors are reported and `Initialize` returns `false` so `main` exits cleanly (return code 1).
+- All heap-owning members use `std::unique_ptr`/`std::vector` (RAII); no raw `new`/`delete`.
 
 ## Playtesting Evidence and Reflection
-(Add tester feedback, bug log, changes)
+
+**Participants:** Friends and peers (informal external testers), plus developer self-testing.
+
+**What was tested:**
+- Level 1 completion (vertical facility infiltration).
+- Level 2 completion (reactor core descent).
+- All weapons (Vulcan, Laser, Punch) and missiles.
+- Movement abilities: dash, hover, shield, jump.
+- Terrain destruction and debris physics.
+- Enemy types: soldier, turret, drone, tank, boss.
+- Audio: distance attenuation, pitch variation, overlapping playback.
+- Controller input: gamepad twin-stick aim and buttons.
+
+**Feedback received:** Friends enjoyed the momentum movement and destructible terrain, but consistently reported that leftover rubble and debris cluttered the levels after explosions, making traversal frustrating and obscuring routes.
+
+**Changes implemented:** Added a debris-cleanup ability ("hoover mode") — the player can vacuum nearby debris to refill fuel, disabling weapons while active. This was added directly in response to playtesting feedback and became a feature I really like; it gives debris a purpose (fuel refill) and keeps levels navigable. See `docs/playtesting/results_summary.md` and `docs/playtesting/bug_log.md` for details.
+
+**Tester feedback form:** Blank template under `docs/playtesting/tester_feedback_form.md` for structured in-person sessions.
+
+**Remaining limitations:** No automated smoke tests; enemy AI is basic (patrol/aggro); no save system or high scores; contact sheet not tracked in version control.
 
 ## Further Details
-- Fixed 320x240 logical resolution with integer scaling.
+- Fixed 320x240 logical resolution with integer scaling to 640x360.
+- Trauma-based camera shake (explosions/damage shake the screen).
+- Hoover/vacuum mode: middle-click toggles; vacuums debris within radius to refuel fuel, disables weapons while active.
 - Optional controller support via SDL3 gamepad API.
+- Two handcrafted levels with reinforced (`R`) and indestructible (`X`) terrain tiers.
+- Post-build: SDL DLLs and `assets/` copied to output directory so the game runs standalone.
 
 ## Brief Evaluation
-The prototype delivers the core proposed mechanics and demonstrates the requested patterns. Future work: more levels, refined assets, save system, and deeper playtesting.
+The prototype delivers the core proposed mechanics — momentum movement, twin-stick combat, destructible terrain, multi-level progression — and demonstrates the requested game programming patterns (State, Object Pool, Event Queue, Component). Playtesting feedback directly shaped the final feature set (debris cleanup/hoover), demonstrating the iterative refinement cycle. The game compiles warning-free in VS2022 and runs on the lab machine with bundled dependencies. Future work: more levels, refined assets, save system, and deeper structured playtesting.
