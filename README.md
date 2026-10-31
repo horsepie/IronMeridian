@@ -55,8 +55,9 @@ IronMeridian/bin/          (or x64/Release depending on config)
 ## Build & Run (Linux — optional, Makefile)
 
 ```bash
-make            # build sdl3_game_template
+make            # build IronMeridian
 make run        # build and run
+make test       # build and run the TileMap/Editor unit tests (22 tests)
 make clean      # remove build artifacts
 ```
 
@@ -65,26 +66,28 @@ Requires SDL3 development headers. Optional SDL3_ttf / SDL3_image are auto-detec
 ## Project Structure
 ```
 IronMeridian.sln             Visual Studio 2022 solution
-IronMeridian/                VS project
-  IronMeridian.vcxproj       Project file (SDL3 paths, DLL/asset copy)
-  IronMeridian.vcxproj.filters Source/header file groupings
-  src/                       C++17 source and headers
-    main.cpp                 Entry point
-    game.cpp/.h              Game loop, window, renderer, level loading, camera, event queue
-    player.cpp/.h            Player movement, combat, state machine, weapons
-    enemy.cpp/.h             Enemy types and AI
-    entity.cpp/.h            Base entity class
-    projectile.cpp/.h        Projectiles
-    projectile_pool.cpp/.h   Object pool for projectiles
-    particle.cpp/.h          Particle system
-    pickup.cpp/.h            Pickups
-    pixelterrain.cpp/.h      Pixel-based destructible terrain and collision
-    tilemap.cpp/.h           Level layout and spawn parsing
-    file_manager.cpp/.h      Key=value config and level loading
-    audiomanager.cpp/.h      SDL3 audio playback
-    editor.cpp/.h            In-game level editor
-    player_input.h           Normalised input (keyboard/mouse/controller)
-  assets/                    config.txt, level1.txt, level2.txt, levels/, sounds/, sprites, source .blend files
+IronMeridian.vcxproj         VS project (SDL3 paths, DLL/asset copy)
+IronMeridian.vcxproj.filters Source/header file groupings
+Makefile                     Linux build + test target
+test_tilemap.cpp             Unit tests for TileMap and Editor
+src/                         C++17 source and headers
+  main.cpp                   Entry point
+  game.cpp/.h                Game loop, window, renderer, level loading, camera, event queue
+  player.cpp/.h              Player movement, combat, state machine, weapons, hoover
+  enemy.cpp/.h               Enemy types and AI
+  entity.cpp/.h              Base entity class
+  projectile.cpp/.h          Projectiles
+  projectile_pool.cpp/.h     Object pool for projectiles
+  particle.cpp/.h            Particle system
+  pickup.cpp/.h              Pickups
+  pixelterrain.cpp/.h        Pixel-based destructible terrain and collision
+  tilemap.cpp/.h             Level layout and spawn parsing
+  file_manager.cpp/.h        Key=value config and level loading
+  audiomanager.cpp/.h        SDL3 audio playback
+  editor.cpp/.h              In-game level editor
+  player_input.h             Normalised input (keyboard/mouse/controller)
+assets/                      config.txt, level1.txt, level2.txt, levels/, sounds/, sprites, source .blend files
+tools/                       Blender sprite pipeline, validators, smoke tests
 SDL3/                        Bundled SDL3, SDL3_image, SDL3_ttf SDK (headers, libs, DLLs)
 docs/                        AI development log, architecture, asset pipeline, playtesting
 proposal.md                  Week 2 coursework proposal
@@ -95,6 +98,7 @@ report.md                    Coursework report
 - **SDL3** (required) — bundled under `SDL3/`
 - **SDL3_image** (optional sprites) — bundled under `SDL3/`
 - **SDL3_ttf** (optional text) — bundled under `SDL3/`
+- **libxmp** (module music) — vendored source under `third_party/libxmp/` (LGPL-2.1)
 - irrKlang not used; all audio via SDL3
 
 ## Submission notes

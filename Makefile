@@ -30,11 +30,22 @@ SRCS := src/main.cpp src/game.cpp src/entity.cpp src/player.cpp src/file_manager
 OBJS := $(patsubst src/%.cpp,build/%.o,$(SRCS))
 TARGET := IronMeridian
 
+# Vendored libxmp (module music: XM/MOD/IT/...). Built static via CMake.
+XMP_DIR   := third_party/libxmp
+XMP_BUILD := $(XMP_DIR)/build
+XMP_LIB   := $(XMP_BUILD)/libxmp.a
+CXXFLAGS  += -I$(XMP_DIR)/include -DHAVE_LIBXMP
+LDFLAGS   += $(XMP_LIB)
+
 .PHONY: all run clean test
 
 all: $(TARGET)
 
-$(TARGET): $(OBJS)
+$(XMP_LIB):
+	cmake -S $(XMP_DIR) -B $(XMP_BUILD) -DBUILD_SHARED=OFF -DCMAKE_BUILD_TYPE=Release -DLIBXMP_TESTS=OFF
+	cmake --build $(XMP_BUILD) -j
+
+$(TARGET): $(OBJS) $(XMP_LIB)
 	$(CXX) $(OBJS) -o $@ $(LDFLAGS)
 
 build/%.o: src/%.cpp
@@ -48,4 +59,8 @@ clean:
 	rm -rf build $(TARGET)
 
 test:
-	@echo "No dedicated test target configured for VS2022 build."
+	@mkdir -p build
+	$(CXX) -std=c++17 -Wall -Wextra -Wpedantic -Isrc $(SDL_CFLAGS) -DHAVE_SDL_TTF \
+		test_tilemap.cpp src/tilemap.cpp src/editor.cpp src/pixelterrain.cpp \
+		$(LDFLAGS) -o build/test_tilemap
+	./build/test_tilemap

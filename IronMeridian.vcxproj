@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\audiomanager.h" />
+    <ClInclude Include="src\editor.h" />
+    <ClInclude Include="src\enemy.h" />
+    <ClInclude Include="src\entity.h" />
+    <ClInclude Include="src\file_manager.h" />
+    <ClInclude Include="src\game.h" />
+    <ClInclude Include="src\particle.h" />
+    <ClInclude Include="src\pickup.h" />
+    <ClInclude Include="src\pixelterrain.h" />
+    <ClInclude Include="src\player.h" />
+    <ClInclude Include="src\player_input.h" />
+    <ClInclude Include="src\projectile.h" />
+    <ClInclude Include="src\projectile_pool.h" />
+    <ClInclude Include="src\tilemap.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\audiomanager.cpp" />
+    <ClCompile Include="src\editor.cpp" />
+    <ClCompile Include="src\enemy.cpp" />
+    <ClCompile Include="src\entity.cpp" />
+    <ClCompile Include="src\file_manager.cpp" />
+    <ClCompile Include="src\game.cpp" />
+    <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\particle.cpp" />
+    <ClCompile Include="src\pickup.cpp" />
+    <ClCompile Include="src\pixelterrain.cpp" />
+    <ClCompile Include="src\player.cpp" />
+    <ClCompile Include="src\projectile.cpp" />
+    <ClCompile Include="src\projectile_pool.cpp" />
+    <ClCompile Include="src\tilemap.cpp" />
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{5aef6679-8ac5-458b-82fd-3d22ef38e1ff}</ProjectGuid>
+    <RootNamespace>IronMeridian</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
+    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\;$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
+    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\;$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
+    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\;$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
+    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\;$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>HAVE_SDL_IMAGE;HAVE_SDL_TTF;WIN32;_DEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>SDL3.lib;
+SDL3_image.lib
+;SDL3_ttf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <PostBuildEvent>
+      <Command>xcopy /Y /I "$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I "$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I "$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>HAVE_SDL_IMAGE;HAVE_SDL_TTF;WIN32;NDEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>SDL3.lib;
+SDL3_image.lib
+;SDL3_ttf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <PostBuildEvent>
+      <Command>xcopy /Y /I "$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I "$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I "$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>HAVE_SDL_IMAGE;HAVE_SDL_TTF;_DEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>SDL3.lib;
+SDL3_image.lib
+;SDL3_ttf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <PostBuildEvent>
+      <Command>xcopy /Y /I "$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I "$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I "$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>HAVE_SDL_IMAGE;HAVE_SDL_TTF;NDEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>SDL3.lib;
+SDL3_image.lib
+;SDL3_ttf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <PostBuildEvent>
+      <Command>xcopy /Y /I "$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I "$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I "$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\*.dll" "$(OutDir)"
+xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <!-- Vendored libxmp (module music). Wildcard so new upstream sources are picked up. -->
+    <ClCompile Include="third_party\libxmp\src\**\*.c" />
+    <ClInclude Include="third_party\libxmp\include\**\*.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

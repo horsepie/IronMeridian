@@ -18,7 +18,8 @@ Iron Meridian is a 2D side-scrolling twin-stick mecha shooter. The player pilots
 - **SDL3** (required) — bundled under `SDL3/`
 - **SDL3_image** (optional sprites) — bundled under `SDL3/`
 - **SDL3_ttf** (optional text) — bundled under `SDL3/`
-- irrKlang not used; all audio via SDL3.
+- **libxmp** (module music: XM/MOD/IT/S3M, vendored source under `third_party/libxmp/`, LGPL-2.1) — plays the background track `assets/music/ambient_starfield.xm`.
+- irrKlang not used; all sound effects via SDL3.
 
 ## Use of AI
 AI (opencode) was used for code generation, refactoring, documentation and planning. All use is declared in `docs/AI_DEVELOPMENT_LOG.md` and mapped to the acceptable categories (creating game assets, code assistant, programming testing, readme/report crafting).

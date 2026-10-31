@@ -3,7 +3,7 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.12.37502.7 d17.12
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "IronMeridian", "IronMeridian\IronMeridian.vcxproj", "{5AEF6679-8AC5-458B-82FD-3D22EF38E1FF}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "IronMeridian", "IronMeridian.vcxproj", "{5AEF6679-8AC5-458B-82FD-3D22EF38E1FF}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

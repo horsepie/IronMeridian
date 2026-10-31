@@ -5,13 +5,14 @@
 *.opensdf
 *.sdf
 
-# Build outputs
-x64/
-x86/
-Debug/
-Release/
-bin/
-obj/
+# Build outputs (root-anchored so the bundled SDL3 SDK is not ignored)
+/x64/
+/x86/
+/Debug/
+/Release/
+/bin/
+/obj/
+build/
 *.o
 *.obj
 *.exe
@@ -20,8 +21,16 @@ obj/
 *.exp
 *.lib
 
+# Bundled SDL3 SDK: the import libraries and DLLs are required to build/run
+# on the marker machine, so keep them tracked despite the *.lib rule above.
+!SDL3/**/*.lib
+!SDL3/**/*.dll
+
+# Linux build output
+/IronMeridian
+
 # Assets (large, regenerable)
-IronMeridian/assets/harbot_3000.zip
+assets/harbot_3000.zip
 
 # OS
 .DS_Store
@@ -29,3 +38,10 @@ Thumbs.db
 
 # Editor config
 .vscode/
+
+# Python
+__pycache__/
+*.pyc
+
+# Vendored libxmp build output
+third_party/libxmp/build/
