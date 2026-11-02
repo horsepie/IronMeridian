@@ -33,6 +33,19 @@ struct Particle
     bool persistent = false;
 };
 
+// A short-lived procedural explosion visual (SNES/Mega Drive style): an
+// expanding banded fireball plus an expanding shockwave ring. Deliberately
+// chunky and palette-limited so it reads as a 16-bit effect at 320x240.
+struct Explosion
+{
+    float x = 0.0f;
+    float y = 0.0f;
+    float age = 0.0f;
+    float duration = 0.4f;
+    float maxRadius = 24.0f;
+    bool big = false;
+};
+
 class ParticleSystem
 {
 public:
@@ -40,6 +53,7 @@ public:
     void Spawn(float x, float y, float vx, float vy, float life, Uint8 r, Uint8 g, Uint8 b, float size,
                bool dealsDamage = false, bool persistent = false);
     void SpawnExplosion(float x, float y, int count);
+    void SpawnExplosionVisual(float x, float y, float maxRadius, bool big);
     void Update(float deltaTime, TileMap& tiles, PixelTerrain& terrain);
     void Render(SDL_Renderer* renderer, float cameraX, float cameraY) const;
     void Clear();
@@ -52,4 +66,5 @@ public:
 private:
     std::vector<Particle> particles_;
     std::vector<Particle> restingParticles_;
+    std::vector<Explosion> explosions_;
 };

@@ -94,6 +94,10 @@ private:
     float shakePhaseX_ = 0.0f;
     float shakePhaseY_ = 0.0f;
 
+    // Brief additive full-screen flash on big explosions (missiles/boss).
+    float screenFlash_ = 0.0f;
+    float screenFlashMax_ = 0.12f;
+
     enum class State
     {
         Playing,

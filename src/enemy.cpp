@@ -1,6 +1,7 @@
 #include "enemy.h"
 
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <cmath>
 
 
@@ -9,6 +10,35 @@ static bool PixelsSolidForEnemy(PixelTerrain& terrain, const SDL_FRect& bounds)
     // Ignores settled debris. Enemies walk through rubble the same way the
     // player does, so they don't get stuck in the terrain they helped create.
     return terrain.RectSolidNonLoose(bounds.x + 2.0f, bounds.y + 2.0f, bounds.w - 4.0f, bounds.h - 4.0f);
+}
+
+bool Enemy::OverlapsSolid(PixelTerrain& terrain) const
+{
+    return PixelsSolidForEnemy(terrain, GetBounds());
+}
+
+bool Enemy::HasLineOfSight(PixelTerrain& terrain, const Vec2& target) const
+{
+    const float x0 = position_.x + size_.x / 2.0f;
+    const float y0 = position_.y + size_.y / 2.0f;
+    const float dx = target.x - x0;
+    const float dy = target.y - y0;
+    const float dist = std::sqrt(dx * dx + dy * dy);
+    if (dist <= 1.0f) return true;
+
+    // Sample along the ray; map terrain blocks sight (loose debris does not).
+    const int steps = static_cast<int>(dist / 4.0f);
+    for (int i = 1; i < steps; ++i)
+    {
+        const float t = static_cast<float>(i) / static_cast<float>(steps);
+        const float px = x0 + dx * t;
+        const float py = y0 + dy * t;
+        if (terrain.RectSolidNonLoose(px, py, 1.0f, 1.0f))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 Enemy::Enemy(EnemyType type, float x, float y)
@@ -71,18 +101,20 @@ void Enemy::Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain
     }
 
     if (damageFlash_ > 0.0f) damageFlash_ -= deltaTime;
+    if (jumpCooldown_ > 0.0f) jumpCooldown_ -= deltaTime;
 
     UpdateKnockback(deltaTime);
 
-    float dx = playerPos.x - position_.x;
-    float dy = playerPos.y - position_.y;
-    float dist = std::sqrt(dx * dx + dy * dy);
+    const float dx = playerPos.x - position_.x;
+    const float dy = playerPos.y - position_.y;
+    const float dist = std::sqrt(dx * dx + dy * dy);
 
     fireCooldown_ -= deltaTime;
 
+    // Turrets are stationary, but only fire with clear line of sight.
     if (type_ == EnemyType::Turret)
     {
-        if (dist < aggroRange_ && fireCooldown_ <= 0.0f)
+        if (dist < aggroRange_ && fireCooldown_ <= 0.0f && HasLineOfSight(terrain, playerPos))
         {
             FireAt(playerPos, pool);
             fireCooldown_ = fireRate_;
@@ -90,47 +122,29 @@ void Enemy::Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain
         return;
     }
 
-    if (type_ == EnemyType::Drone)
+    // All other enemies are ground units (drones included for now): always
+    // chase the player horizontally.
+    if (std::fabs(dx) > 6.0f)
     {
-        hoverPhase_ += deltaTime * 3.0f;
-        float targetY = hoverY_ + std::sin(hoverPhase_) * 30.0f;
-        if (position_.y < targetY) velocity_.y = speed_;
-        else if (position_.y > targetY) velocity_.y = -speed_;
-        else velocity_.y = 0.0f;
-
-        if (std::fabs(dx) > 10.0f)
-        {
-            velocity_.x = (dx > 0 ? speed_ : -speed_);
-        }
-        else
-        {
-            velocity_.x = 0.0f;
-        }
+        velocity_.x = (dx > 0.0f ? speed_ : -speed_);
     }
     else
     {
-        // Ground enemies move toward player on ground
-        if (dist < aggroRange_)
-        {
-            velocity_.x = (dx > 0 ? speed_ : -speed_);
-        }
-        else
-        {
-            velocity_.x = 0.0f;
-        }
+        velocity_.x = 0.0f;
     }
 
-    // Apply velocity (AI + knockback)
+    // Gravity applies to every ground unit.
+    velocity_.y += 900.0f * deltaTime;
+    if (velocity_.y > 500.0f) velocity_.y = 500.0f;
+
+    // Horizontal integration + terrain collision.
     const Vec2 effVelH = GetEffectiveVelocity();
     position_.x += effVelH.x * deltaTime;
 
-    // X-axis terrain collision with impact carving. Same threshold as the
-    // player (>= 300 px/s) so AI walking speed no longer carves; only a strong
-    // knockback impulse punches through terrain. Carves are queued so debris
-    // sampling runs via the TerrainCarved handler.
     SDL_FRect ebounds = GetBounds();
     if (PixelsSolidForEnemy(terrain, ebounds))
     {
+        // Only a strong knockback impulse carves; walking speed does not.
         const int impactPower = static_cast<int>(std::abs(effVelH.x) / 100.0f);
         if (impactPower >= 3)
         {
@@ -143,51 +157,73 @@ void Enemy::Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain
         }
         position_.x -= effVelH.x * deltaTime;
         velocity_.x = 0.0f;
+
+        // Don't grind into walls: step up a small ledge, or hop over it.
+        if (grounded_)
+        {
+            const float step = 6.0f;
+            const SDL_FRect lifted{position_.x + effVelH.x * deltaTime,
+                                   position_.y - step, size_.x, size_.y};
+            if (!PixelsSolidForEnemy(terrain, lifted))
+            {
+                position_.y -= step;
+                position_.x += effVelH.x * deltaTime;
+            }
+            else if (jumpCooldown_ <= 0.0f)
+            {
+                velocity_.y = -jumpSpeed_;
+                jumpCooldown_ = 0.5f;
+                grounded_ = false;
+            }
+        }
     }
 
-    // Side-view animation: flip row based on movement direction
-    // dir6 (camera at -X): mech faces RIGHT; dir2 (camera at +X): mech faces LEFT.
-    if (velocity_.x > 0.0f) row_ = 1;  // dir6: mech faces right, moving right
-    else if (velocity_.x < 0.0f) row_ = 0;  // dir2: mech faces left, moving left
+    // Jump toward a player who is above us.
+    if (grounded_ && jumpCooldown_ <= 0.0f && playerPos.y < position_.y - 8.0f &&
+        std::fabs(dx) < 220.0f)
+    {
+        velocity_.y = -jumpSpeed_;
+        jumpCooldown_ = 0.6f;
+        grounded_ = false;
+    }
 
-    // Animate walk cycle when moving
-    if (std::fabs(velocity_.x) > 10.0f) {
+    // Side-view animation: flip row based on movement direction.
+    if (velocity_.x > 0.0f) row_ = 1;
+    else if (velocity_.x < 0.0f) row_ = 0;
+
+    if (std::fabs(velocity_.x) > 10.0f)
+    {
         frameTimer_ += deltaTime;
-        if (frameTimer_ > 0.10f) {
+        if (frameTimer_ > 0.10f)
+        {
             frameTimer_ = 0.0f;
             frame_ = (frame_ + 1) % frameCount_;
         }
-    } else {
+    }
+    else
+    {
         frame_ = 0;
         frameTimer_ = 0.0f;
     }
 
-    // Gravity applies only to grounded enemies.
-    if (type_ != EnemyType::Drone)
-    {
-        velocity_.y += 900.0f * deltaTime;
-        if (velocity_.y > 500.0f) velocity_.y = 500.0f;
-    }
-
-    // Integrate Y using AI velocity + knockback. Drones use the hover
-    // velocity set in the controller above; grounded enemies use the
-    // gravity-adjusted velocity.
+    // Vertical integration + ground collision.
     const Vec2 effVelV = GetEffectiveVelocity();
     position_.y += effVelV.y * deltaTime;
 
-    // Ground collision only for non-drones.
-    if (type_ != EnemyType::Drone)
+    SDL_FRect bounds = GetBounds();
+    if (PixelsSolidForEnemy(terrain, bounds))
     {
-        SDL_FRect bounds = GetBounds();
-        if (PixelsSolidForEnemy(terrain, bounds))
-        {
-            position_.y -= effVelV.y * deltaTime;
-            velocity_.y = 0.0f;
-        }
+        if (effVelV.y > 0.0f) grounded_ = true;
+        position_.y -= effVelV.y * deltaTime;
+        velocity_.y = 0.0f;
+    }
+    else
+    {
+        grounded_ = false;
     }
 
-    // Fire
-    if (dist < aggroRange_ && fireCooldown_ <= 0.0f)
+    // Fire only with range and clear line of sight (never into a wall).
+    if (dist < aggroRange_ && fireCooldown_ <= 0.0f && HasLineOfSight(terrain, playerPos))
     {
         FireAt(playerPos, pool);
         fireCooldown_ = fireRate_;
@@ -248,7 +284,12 @@ void Enemy::FireAt(const Vec2& target, ProjectilePool& pool)
     int dmg = 10;
     if (type_ == EnemyType::Tank) { speed = 320.0f; dmg = 15; }
     if (type_ == EnemyType::Boss) { speed = 300.0f; dmg = 20; }
-    pool.Acquire(cx, cy, dx * speed, dy * speed, dmg, false, ProjectileType::Bullet);
+
+    // Spawn the projectile just outside the collider so it never starts
+    // inside terrain (which would carve a hole and drop debris on us).
+    const float muzzle = std::max(size_.x, size_.y) * 0.5f + 4.0f;
+    pool.Acquire(cx + dx * muzzle, cy + dy * muzzle,
+                 dx * speed, dy * speed, dmg, false, ProjectileType::Bullet);
 }
 
 SDL_FRect Enemy::ClampSourceRect(float sx, float sy, float sw, float sh, float tw, float th) const

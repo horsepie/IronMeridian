@@ -322,6 +322,15 @@ void Game::SpawnEntitiesFromTileMap()
                     texLoaded = enemy->LoadTexture(renderer_, sprite);
                 (void)texLoaded;
                 enemies_.push_back(std::move(enemy));
+                // Spawn safety: never start embedded in terrain (e.g. a low
+                // ceiling). Step downward until the enemy's bounds are clear.
+                Enemy& spawned = *enemies_.back();
+                int guard = 0;
+                while (spawned.OverlapsSolid(pixelTerrain_) && guard++ < tileMap_.GetHeight())
+                {
+                    spawned.SetPosition(spawned.GetPosition().x,
+                                        spawned.GetPosition().y + static_cast<float>(tileMap_.GetTileSize()));
+                }
                 break;
             }
 
@@ -549,6 +558,7 @@ void Game::Update(float deltaTime)
     }
 
     gameTime_ += deltaTime;
+    if (screenFlash_ > 0.0f) screenFlash_ -= deltaTime;
     eventQueue_.clear();
 
     const bool* keys = SDL_GetKeyboardState(nullptr);
@@ -673,6 +683,46 @@ void Game::Update(float deltaTime)
         enemy->Update(deltaTime, playerPos, pixelTerrain_, projectilePool_, pendingCarves);
     }
 
+    // Enemy-vs-enemy separation: stop enemies merging into a single blob.
+    // Push overlapping pairs apart along the least-penetration axis (reverting
+    // any push that would embed them in terrain) and slow crowded enemies.
+    for (int iter = 0; iter < 2; ++iter)
+    {
+        for (std::size_t i = 0; i < enemies_.size(); ++i)
+        {
+            if (!enemies_[i]->IsAlive()) continue;
+            for (std::size_t j = i + 1; j < enemies_.size(); ++j)
+            {
+                if (!enemies_[j]->IsAlive()) continue;
+                SDL_FRect a = enemies_[i]->GetBounds();
+                SDL_FRect b = enemies_[j]->GetBounds();
+                SDL_FRect inter{};
+                if (!SDL_GetRectIntersectionFloat(&a, &b, &inter)) continue;
+
+                float pushX = 0.0f, pushY = 0.0f;
+                if (inter.w < inter.h)
+                {
+                    pushX = (a.x + a.w / 2.0f < b.x + b.w / 2.0f) ? -inter.w : inter.w;
+                }
+                else
+                {
+                    pushY = (a.y + a.h / 2.0f < b.y + b.h / 2.0f) ? -inter.h : inter.h;
+                }
+
+                const Vec2 pa = enemies_[i]->GetPosition();
+                const Vec2 pb = enemies_[j]->GetPosition();
+                enemies_[i]->SetPosition(pa.x + pushX * 0.5f, pa.y + pushY * 0.5f);
+                enemies_[j]->SetPosition(pb.x - pushX * 0.5f, pb.y - pushY * 0.5f);
+
+                if (enemies_[i]->OverlapsSolid(pixelTerrain_)) enemies_[i]->SetPosition(pa.x, pa.y);
+                if (enemies_[j]->OverlapsSolid(pixelTerrain_)) enemies_[j]->SetPosition(pb.x, pb.y);
+
+                enemies_[i]->DampenHorizontal(0.5f);
+                enemies_[j]->DampenHorizontal(0.5f);
+            }
+        }
+    }
+
     // Drain entity-triggered carves into the event queue. This routes player
     // and enemy impact carving through the same TerrainCarved handler that
     // projectiles use, so debris sampling, dirty tracking, and event logging
@@ -751,15 +801,16 @@ void Game::Update(float deltaTime)
             }
             else
             {
-                for (int i = 0; i < 3; ++i)
-                {
-                    float angle = (static_cast<float>(rand()) / RAND_MAX) * 6.2831853f;
-                    float speed = 40.0f + static_cast<float>(rand() % 60);
-                    particles_.Spawn(cx, cy,
-                                     std::cos(angle) * speed, std::sin(angle) * speed,
-                                     0.12f + static_cast<float>(rand() % 10) / 100.0f,
-                                     255, 200, 80, 2.0f);
-                }
+                // Small impact burst for bullets/lasers hitting terrain. Kept
+                // deliberately tiny so the right-click rocket (big) stands out.
+                GameEvent hit{};
+                hit.type = GameEvent::Type::Explosion;
+                hit.x = cx;
+                hit.y = cy;
+                hit.count = 4;
+                hit.sound = false;
+                hit.blastDamage = false;
+                eventQueue_.push_back(hit);
             }
 
             // Missiles shake the camera; bullets don't.
@@ -781,10 +832,9 @@ void Game::Update(float deltaTime)
         // Entity collisions
         if (p.IsFromPlayer())
         {
-            // Missiles pass through enemies — they detonate on terrain only,
-            // so a rocket fired into a crowd carves the ground under it.
-            // Bullets and lasers still hit enemies normally.
-            if (p.GetType() != ProjectileType::Missile)
+            // All player projectiles collide with enemies. Missiles detonate
+            // with AoE blast damage; bullets/lasers are direct sparks.
+            const bool isMissile = (p.GetType() == ProjectileType::Missile);
             {
                 for (auto& enemy : enemies_)
                 {
@@ -800,10 +850,18 @@ void Game::Update(float deltaTime)
                         explosion.type = GameEvent::Type::Explosion;
                         explosion.x = pb.x;
                         explosion.y = pb.y;
-                        explosion.count = 8;
-                        explosion.sound = false;
-                        explosion.blastDamage = false;   // "hit" is the only effect
+                        explosion.count = isMissile ? 12 : 6;
+                        explosion.sound = isMissile;
+                        explosion.blastDamage = isMissile;   // missiles splash
                         eventQueue_.push_back(explosion);
+
+                        if (isMissile)
+                        {
+                            GameEvent shake{};
+                            shake.type = GameEvent::Type::CameraShake;
+                            shake.magnitude = 1.0f;
+                            eventQueue_.push_back(shake);
+                        }
 
                     if (!enemy->IsAlive())
                     {
@@ -914,17 +972,8 @@ void Game::Update(float deltaTime)
             p.active = false;
             continue;
         }
-        for (auto& enemy : enemies_)
-        {
-            if (!enemy->IsAlive()) continue;
-            SDL_FRect eb = enemy->GetBounds();
-            if (SDL_GetRectIntersectionFloat(&pb, &eb, &inter))
-            {
-                enemy->TakeDamage(1);
-                p.active = false;
-                break;
-            }
-        }
+        // Enemies are immune to falling debris: otherwise an enemy firing at
+        // point-blank terrain would bury itself in the rubble it created.
     }
 
     // Convert resting debris back into terrain pixels (rubble piles up).
@@ -1038,6 +1087,14 @@ void Game::FlushEvents()
                 // Previously this case carved again (at a larger radius than the caller intended) and sampled debris
                 // from the surviving terrain, producing debris from indestructible walls.
                 particles_.SpawnExplosion(ev.x, ev.y, ev.count);
+                // Small for bullet hits, large only for missiles (count >= 12).
+                const bool big = ev.count >= 12;
+                const float maxRadius = big ? 36.0f : std::max(8.0f, ev.count * 2.0f);
+                particles_.SpawnExplosionVisual(ev.x, ev.y, maxRadius, big);
+                if (ev.count >= 12)
+                {
+                    screenFlash_ = screenFlashMax_;
+                }
                 if (ev.sound)
                 {
                     audio_.Play("explosion", 0.9f);
@@ -1215,6 +1272,18 @@ void Game::Render()
     for (auto& p : projectilePool_.GetAll()) p.Render(renderer_, cameraX_, cameraY_);
     if (player_) player_->Render(renderer_, cameraX_, cameraY_);
     particles_.Render(renderer_, cameraX_, cameraY_);
+
+    // Full-screen additive flash for big explosions.
+    if (screenFlash_ > 0.0f)
+    {
+        const float a = screenFlash_ / screenFlashMax_;
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_ADD);
+        SDL_SetRenderDrawColor(renderer_, 255, 220, 160,
+                               static_cast<Uint8>(120.0f * a));
+        SDL_FRect full{0.0f, 0.0f, static_cast<float>(width_), static_cast<float>(height_)};
+        SDL_RenderFillRect(renderer_, &full);
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
+    }
 
     RenderHUD();
 

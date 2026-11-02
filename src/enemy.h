@@ -38,8 +38,18 @@ public:
     bool IsAlive() const { return health_ > 0; }
     EnemyType GetType() const { return type_; }
 
+    // True if the enemy's bounds overlap solid map terrain (ignores loose
+    // debris). Used by the spawn-safety resolver.
+    bool OverlapsSolid(PixelTerrain& terrain) const;
+
+    // Reduce horizontal speed (crowd slowdown when enemies bunch up).
+    void DampenHorizontal(float factor) { velocity_.x *= factor; }
+
 private:
     void FireAt(const Vec2& target, ProjectilePool& pool);
+
+    // Clear line of sight to the target (no map terrain in between).
+    bool HasLineOfSight(PixelTerrain& terrain, const Vec2& target) const;
 
     // Clamp a source rect to the loaded texture bounds so off-sheet frames
     // never produce invisible draws.
@@ -47,6 +57,8 @@ private:
 
     EnemyType type_ = EnemyType::Soldier;
     float speed_ = 60.0f;
+    float jumpSpeed_ = 320.0f;
+    float jumpCooldown_ = 0.0f;
     float fireCooldown_ = 0.0f;
     float fireRate_ = 1.5f;
     float aggroRange_ = 400.0f;
@@ -64,6 +76,7 @@ private:
     // Update; drives a single red flash in Render. Enemies previously had no
     // visual indicator that they had been hit.
     float damageFlash_ = 0.0f;
+    bool grounded_ = false;
 
 #ifdef HAVE_SDL_IMAGE
     SDL_Texture* texture_ = nullptr;
