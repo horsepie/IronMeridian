@@ -52,6 +52,11 @@ public:
     bool IsShielding() const { return shielding_; }
     bool IsAlive() const { return health_ > 0; }
     PlayerState GetState() const { return state_; }
+
+    // Laser sight endpoint (world coords), set by Game each frame via raycast.
+    void SetLaserEnd(float x, float y) { laserEndX_ = x; laserEndY_ = y; laserValid_ = true; }
+    // Head/muzzle origin (world coords) for firing and the laser sight.
+    Vec2 GetHeadPos() const { return {position_.x + size_.x * 0.5f, position_.y + size_.y * 0.15f}; }
     // True if the bottom-aligned collider overlaps solid terrain. Used by the
     // spawn-safety check so the player never starts embedded in a wall/ceiling.
     bool OverlapsSolid(PixelTerrain& terrain) const;
@@ -131,6 +136,10 @@ private:
 
     float aimX_ = 0.0f;
     float aimY_ = 0.0f;
+
+    float laserEndX_ = 0.0f;
+    float laserEndY_ = 0.0f;
+    bool laserValid_ = false;
 
     PlayerInput lastInput_{};
 

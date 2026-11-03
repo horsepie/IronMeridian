@@ -3,6 +3,8 @@
 #include <SDL3/SDL.h>
 #include <cmath>
 
+#include "pixel.h"
+
 namespace {
     constexpr float kHooverRadius = 120.0f;
     constexpr float kHooverRate = 100.0f;
@@ -81,6 +83,20 @@ bool Player::LoadTexture(SDL_Renderer* renderer, const std::string& path)
         // sprite so the feet rest on the ground. Bottom-aligned in Update.
         colliderW_ = size_.x * 0.65f;
         colliderH_ = size_.y * 0.90f;
+
+        // Repack into a half-display-size sheet: same on-screen size, chunky
+        // 2x2 texels, integer frame widths (no drift).
+        const int halfW = std::max(1, static_cast<int>(size_.x * 0.5f));
+        const int halfH = std::max(1, static_cast<int>(size_.y * 0.5f));
+        SDL_Texture* half = MakeHalfResSheet(renderer, texture_, frameCount_, 1, halfW, halfH);
+        if (half != texture_)
+        {
+            SDL_DestroyTexture(texture_);
+            texture_ = half;
+            SDL_SetTextureScaleMode(texture_, SDL_SCALEMODE_NEAREST);
+        }
+        frameWidth_ = halfW;
+        frameHeight_ = halfH;
     }
     return true;
 #else
@@ -573,7 +589,8 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
 
 void Player::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
 {
-    SDL_FRect rect{position_.x - cameraX, position_.y - cameraY, size_.x, size_.y};
+    SDL_FRect rect{Snap2(position_.x - cameraX), Snap2(position_.y - cameraY),
+                   EvenSize(size_.x), EvenSize(size_.y)};
 
 #ifdef HAVE_SDL_IMAGE
     if (texture_ != nullptr)
@@ -591,7 +608,10 @@ void Player::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
         SDL_FRect src{static_cast<float>(frame_ * frameWidth_), 0.0f,
                      static_cast<float>(frameWidth_), static_cast<float>(frameHeight_)};
         SDL_FlipMode flip = facingLeft_ ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+        // Honour alpha so transparent margins don't paint over the terrain.
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         SDL_RenderTextureRotated(renderer, texture_, &src, &rect, 0.0, nullptr, flip);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
         if (redFlash)
         {
             SDL_SetTextureColorMod(texture_, 255, 255, 255);
@@ -651,23 +671,48 @@ void Player::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     }
 
-#ifdef HAVE_SDL_IMAGE
-    if (armTexture_ != nullptr)
+    // Dashed laser sight from the head to the raycast endpoint (set by Game).
     {
-        float pcx = position_.x + size_.x / 2.0f;
-        float pcy = position_.y + size_.y / 2.0f;
-        float dx = aimX_ - pcx;
-        float dy = aimY_ - pcy;
-        float angle = std::atan2(dy, dx) * 180.0f / 3.14159265f;
+        const Vec2 head = GetHeadPos();
+        const float hx = head.x;
+        const float hy = head.y;
+        float dx = aimX_ - hx;
+        float dy = aimY_ - hy;
+        const float len = std::sqrt(dx * dx + dy * dy);
+        if (len > 0.5f)
+        {
+            dx /= len;
+            dy /= len;
 
-        int ix = static_cast<int>(std::round(pcx - cameraX));
-        int iy = static_cast<int>(std::round(pcy - cameraY - armH_ / 2.0f));
-        SDL_FRect dst{static_cast<float>(ix), static_cast<float>(iy),
-                      static_cast<float>(armW_), static_cast<float>(armH_)};
-        SDL_FPoint center{0.0f, static_cast<float>(armH_) / 2.0f};
-        SDL_RenderTextureRotated(renderer, armTexture_, nullptr, &dst, angle, &center, SDL_FLIP_NONE);
+            // Endpoint: raycast hit if valid, otherwise a short fallback.
+            float maxLen = 200.0f;
+            if (laserValid_)
+            {
+                const float ex = laserEndX_ - hx;
+                const float ey = laserEndY_ - hy;
+                maxLen = std::sqrt(ex * ex + ey * ey);
+            }
+
+            const float sx = hx - cameraX;
+            const float sy = hy - cameraY;
+
+            // 2x2 blocks on the pixel grid: 2px dash, 2px gap.
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 255, 90, 90, 200);
+            for (float d = 0.0f; d < maxLen; d += 2.0f)
+            {
+                if ((static_cast<int>(d / 2.0f) & 1) != 0) continue;
+                SDL_FRect blk{Snap2(sx + dx * d), Snap2(sy + dy * d), 2.0f, 2.0f};
+                SDL_RenderFillRect(renderer, &blk);
+            }
+
+            // Bright 2x2 tip at the impact point.
+            SDL_SetRenderDrawColor(renderer, 255, 200, 200, 255);
+            SDL_FRect tip{Snap2(sx + dx * maxLen), Snap2(sy + dy * maxLen), 2.0f, 2.0f};
+            SDL_RenderFillRect(renderer, &tip);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        }
     }
-#endif
 }
 
 bool Player::ConsumeFootstepTrigger()
@@ -719,14 +764,19 @@ bool Player::FirePrimary(ProjectilePool& pool, float aimX, float aimY)
     if (hooverMode_) return false;
     if (shootCooldown_ > 0.0f) return false;
 
-    float cx = position_.x + size_.x / 2.0f;
-    float cy = position_.y + size_.y / 2.0f;
+    const Vec2 head = GetHeadPos();
+    float cx = head.x;
+    float cy = head.y;
     float dx = aimX - cx;
     float dy = aimY - cy;
     float len = std::sqrt(dx * dx + dy * dy);
     if (len <= 0.0f) return false;
     dx /= len;
     dy /= len;
+    // Spawn just ahead of the head so shots don't start inside the sprite.
+    const float muzzle = size_.x * 0.3f;
+    cx += dx * muzzle;
+    cy += dy * muzzle;
 
     if (weapon_ == 0)
     {
@@ -780,8 +830,9 @@ bool Player::FireMissile(ProjectilePool& pool, float aimX, float aimY)
     if (ammo_ <= 0) return false;
     if (shootCooldown_ > 0.0f) return false;
 
-    float cx = position_.x + size_.x / 2.0f;
-    float cy = position_.y + size_.y / 2.0f;
+    const Vec2 head = GetHeadPos();
+    float cx = head.x;
+    float cy = head.y;
     float dx = aimX - cx;
     float dy = aimY - cy;
     float len = std::sqrt(dx * dx + dy * dy);
@@ -791,6 +842,9 @@ bool Player::FireMissile(ProjectilePool& pool, float aimX, float aimY)
     }
     dx /= len;
     dy /= len;
+    const float muzzle = size_.x * 0.3f;
+    cx += dx * muzzle;
+    cy += dy * muzzle;
 
     if (pool.Acquire(cx, cy, dx * 360.0f, dy * 360.0f, 20, true, ProjectileType::Missile) == nullptr)
     {

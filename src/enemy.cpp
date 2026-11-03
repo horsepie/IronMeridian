@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "pixel.h"
+
 
 static bool PixelsSolidForEnemy(PixelTerrain& terrain, const SDL_FRect& bounds)
 {
@@ -257,6 +259,19 @@ bool Enemy::LoadTexture(SDL_Renderer* renderer, const std::string& path)
         // intended 48px size (matching pre-refactor behavior).
         size_.x = static_cast<float>(frameWidth_);
         size_.y = static_cast<float>(cellH_);
+
+        // Repack into a half-display-size sheet (2 rows), integer frame sizes.
+        const int halfW = std::max(1, static_cast<int>(size_.x * 0.5f));
+        const int halfH = std::max(1, static_cast<int>(size_.y * 0.5f));
+        SDL_Texture* half = MakeHalfResSheet(renderer, texture_, frameCount_, 2, halfW, halfH);
+        if (half != texture_)
+        {
+            SDL_DestroyTexture(texture_);
+            texture_ = half;
+            SDL_SetTextureScaleMode(texture_, SDL_SCALEMODE_NEAREST);
+        }
+        frameWidth_ = halfW;
+        cellH_ = halfH;
     }
     else
     {
@@ -306,7 +321,8 @@ SDL_FRect Enemy::ClampSourceRect(float sx, float sy, float sw, float sh, float t
 
 void Enemy::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
 {
-    SDL_FRect rect{position_.x - cameraX, position_.y - cameraY, size_.x, size_.y};
+    SDL_FRect rect{Snap2(position_.x - cameraX), Snap2(position_.y - cameraY),
+                   EvenSize(size_.x), EvenSize(size_.y)};
 
 #ifdef HAVE_SDL_IMAGE
     if (texture_ != nullptr)
@@ -329,7 +345,10 @@ void Enemy::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
         {
             SDL_SetTextureColorMod(texture_, 255, 80, 80);
         }
+        // Honour alpha so transparent margins don't paint over the terrain.
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         SDL_RenderTexture(renderer, texture_, &src, &rect);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
         if (redFlash)
         {
             SDL_SetTextureColorMod(texture_, 255, 255, 255);

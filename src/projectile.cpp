@@ -2,6 +2,8 @@
 
 #include <SDL3/SDL.h>
 
+#include "pixel.h"
+
 Projectile::Projectile(float x, float y, float vx, float vy, int damage, bool fromPlayer, ProjectileType type)
     : fromPlayer_(fromPlayer), type_(type), damage_(damage)
 {
@@ -86,7 +88,8 @@ void Projectile::Render(SDL_Renderer* renderer, float cameraX, float cameraY) co
         return;
     }
 
-    SDL_FRect rect{position_.x - cameraX, position_.y - cameraY, size_.x, size_.y};
+    SDL_FRect rect{Snap2(position_.x - cameraX), Snap2(position_.y - cameraY),
+                   EvenSize(size_.x), EvenSize(size_.y)};
 
     if (type_ == ProjectileType::Missile)
     {

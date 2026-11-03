@@ -357,11 +357,6 @@ void Game::SpawnEntitiesFromTileMap()
     {
         player_->LoadTexture(renderer_, "assets/player.png");
     }
-    const std::string armPath = basePath_.empty() ? "assets/arm.png" : basePath_ + "assets/arm.png";
-    if (!player_->LoadArmTexture(renderer_, armPath))
-    {
-        player_->LoadArmTexture(renderer_, "assets/arm.png");
-    }
 #endif
 
     // Align the player's feet with the bottom of the spawn tile so the sprite
@@ -619,9 +614,8 @@ void Game::Update(float deltaTime)
         if (player_->FirePrimary(projectilePool_, aimX, aimY))
         {
             audio_.PlayVariantPitch("shoot", 2, 0.7f, 0.10f);
-            float pcx = player_->GetPosition().x + player_->GetSize().x / 2.0f;
-            float pcy = player_->GetPosition().y + player_->GetSize().y / 2.0f;
-            particles_.Spawn(pcx, pcy, 0, 0, 0.08f, 255, 240, 120, 4.0f);
+            const Vec2 head = player_->GetHeadPos();
+            particles_.Spawn(head.x, head.y, 0, 0, 0.08f, 255, 240, 120, 4.0f);
         }
     }
     if (input.fireSecondary)
@@ -634,6 +628,49 @@ void Game::Update(float deltaTime)
 
     std::vector<TerrainCarve> pendingCarves;
     player_->Update(deltaTime, pixelTerrain_, projectilePool_.GetAll(), pendingCarves);
+
+    // Laser sight raycast: march from the head toward the aim point until the
+    // first solid (terrain or debris) or live enemy, else the level edge.
+    {
+        const Vec2 head = player_->GetHeadPos();
+        float dx = aimX - head.x;
+        float dy = aimY - head.y;
+        const float len = std::sqrt(dx * dx + dy * dy);
+        if (len > 0.5f)
+        {
+            dx /= len;
+            dy /= len;
+            const float maxRange = std::sqrt(
+                static_cast<float>(pixelTerrain_.GetPixelWidth()) * pixelTerrain_.GetPixelWidth() +
+                static_cast<float>(pixelTerrain_.GetPixelHeight()) * pixelTerrain_.GetPixelHeight());
+            const float step = 3.0f;
+            float ex = head.x;
+            float ey = head.y;
+            for (float d = step; d <= maxRange; d += step)
+            {
+                const float px = head.x + dx * d;
+                const float py = head.y + dy * d;
+                bool hit = pixelTerrain_.RectSolid(px, py, 1.0f, 1.0f);
+                if (!hit)
+                {
+                    for (auto& enemy : enemies_)
+                    {
+                        if (!enemy->IsAlive()) continue;
+                        const SDL_FRect eb = enemy->GetBounds();
+                        if (px >= eb.x && px <= eb.x + eb.w && py >= eb.y && py <= eb.y + eb.h)
+                        {
+                            hit = true;
+                            break;
+                        }
+                    }
+                }
+                ex = px;
+                ey = py;
+                if (hit) break;
+            }
+            player_->SetLaserEnd(ex, ey);
+        }
+    }
 
     // Hoover: suck debris within radius, refill fuel, spawn visual particles
     // flying toward the player.

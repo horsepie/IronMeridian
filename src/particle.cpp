@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <algorithm>
 
+#include "pixel.h"
+
 // 16-bit explosion look: render on a 2x2 pixel grid (matching terrain texels)
 // with a fixed vibrant palette and 4x4 ordered (Bayer) dithering. No smooth
 // alpha fades — bands are dithered between palette entries.
@@ -318,7 +320,8 @@ void ParticleSystem::Render(SDL_Renderer* renderer, float cameraX, float cameraY
                               p.r, p.g, p.b,
                               static_cast<Uint8>(255 * alpha));
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_FRect rect{p.x - cameraX, p.y - cameraY, p.size, p.size};
+        SDL_FRect rect{Snap2(p.x - cameraX), Snap2(p.y - cameraY),
+                       EvenSize(p.size), EvenSize(p.size)};
         SDL_RenderFillRect(renderer, &rect);
     }
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
