@@ -26,7 +26,8 @@ endif
 
 SRCS := src/main.cpp src/game.cpp src/entity.cpp src/player.cpp src/file_manager.cpp \
         src/tilemap.cpp src/projectile.cpp src/projectile_pool.cpp src/particle.cpp \
-        src/enemy.cpp src/pickup.cpp src/pixelterrain.cpp src/audiomanager.cpp src/editor.cpp
+        src/enemy.cpp src/pickup.cpp src/pixelterrain.cpp src/audiomanager.cpp src/editor.cpp \
+        src/levelgen.cpp
 OBJS := $(patsubst src/%.cpp,build/%.o,$(SRCS))
 TARGET := IronMeridian
 
@@ -37,7 +38,7 @@ XMP_LIB   := $(XMP_BUILD)/libxmp.a
 CXXFLAGS  += -I$(XMP_DIR)/include -DHAVE_LIBXMP
 LDFLAGS   += $(XMP_LIB)
 
-.PHONY: all run clean test
+.PHONY: all run clean test smoke
 
 all: $(TARGET)
 
@@ -61,6 +62,11 @@ clean:
 test:
 	@mkdir -p build
 	$(CXX) -std=c++17 -Wall -Wextra -Wpedantic -Isrc $(SDL_CFLAGS) -DHAVE_SDL_TTF \
-		test_tilemap.cpp src/tilemap.cpp src/editor.cpp src/pixelterrain.cpp \
+		test_tilemap.cpp src/tilemap.cpp src/editor.cpp src/pixelterrain.cpp src/levelgen.cpp \
 		$(LDFLAGS) -o build/test_tilemap
 	./build/test_tilemap
+
+# Headless end-to-end smoke test: runs the real game for N frames with dummy
+# drivers and fails if the level is empty/disconnected or the frame is blank.
+smoke: all
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./$(TARGET) --validate --frames 120

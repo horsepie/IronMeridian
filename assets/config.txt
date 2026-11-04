@@ -1,3 +1,6 @@
 title=Iron Meridian
 width=640
 height=360
+# Optional: pin the procedural level layout to a fixed seed (omit for a new
+# random level each run). The generator is deterministic for a given seed.
+# seed=12345

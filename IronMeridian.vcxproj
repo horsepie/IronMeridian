@@ -28,6 +28,7 @@
     <ClInclude Include="src\particle.h" />
     <ClInclude Include="src\pickup.h" />
     <ClInclude Include="src\pixelterrain.h" />
+    <ClInclude Include="src\levelgen.h" />
     <ClInclude Include="src\player.h" />
     <ClInclude Include="src\player_input.h" />
     <ClInclude Include="src\projectile.h" />
@@ -41,6 +42,7 @@
     <ClCompile Include="src\entity.cpp" />
     <ClCompile Include="src\file_manager.cpp" />
     <ClCompile Include="src\game.cpp" />
+    <ClCompile Include="src\levelgen.cpp" />
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\particle.cpp" />
     <ClCompile Include="src\pickup.cpp" />

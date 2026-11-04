@@ -108,13 +108,16 @@ bool Game::Initialize(const std::string& configPath)
     // Player texture loaded after level reset.
 #endif
 
+    // Text level files are retired; the level is generated procedurally. A
+    // config seed pins the layout; otherwise a fresh seed is used each run.
     levelPaths_.clear();
-    levelPaths_.push_back("assets/level1.txt");
-    levelPaths_.push_back("assets/level2.txt");
-    if (!LoadLevel(0))
+    if (!hasSeed_)
     {
-        SDL_Log("Game::Initialize: failed to load initial level '%s'",
-                levelPaths_.empty() ? "<none>" : levelPaths_[0].c_str());
+        levelSeed_ = static_cast<uint32_t>(SDL_GetTicks());
+    }
+    if (!LoadProceduralLevel())
+    {
+        SDL_Log("Game::Initialize: failed to generate level (seed %u)", levelSeed_);
         if (frameTarget_) { SDL_DestroyTexture(frameTarget_); frameTarget_ = nullptr; }
         SDL_DestroyRenderer(renderer_);
         renderer_ = nullptr;
@@ -162,8 +165,13 @@ bool Game::Initialize(const std::string& configPath)
     editor_.SetWindowSize(width_, height_);
     if (!editor_.LoadLevel(currentLevelPath_))
     {
-        // No saved level yet: create a default blank level.
-        editor_.NewLevel(40, 24, 32);
+        // No saved level on disk: keep the generated/procedural map. Only
+        // create a blank level if there is genuinely no map (this fallback
+        // must NOT clobber an existing tile map — the editor shares it).
+        if (tileMap_.GetWidth() == 0 || tileMap_.GetHeight() == 0)
+        {
+            editor_.NewLevel(40, 24, 32);
+        }
     }
     // Respawn game entities from the loaded tile map so the in-game player
     // matches the editor's tile map (avoids position jump on first editor toggle).
@@ -218,6 +226,131 @@ void Game::Run()
 
         SDL_Delay(1);
     }
+}
+
+bool Game::RunValidation(int frames)
+{
+    for (int i = 0; i < frames && isRunning_; ++i)
+    {
+        HandleEvents();
+        audio_.UpdateVolumes();
+        audio_.UpdateMusic();
+        Update(0.016f);
+        Render();
+        SDL_Delay(1);
+    }
+
+    const bool levelOk = ValidateLevel();
+    const bool frameOk = ValidateFrame();
+    if (!levelOk) SDL_Log("VALIDATE: level checks FAILED");
+    if (!frameOk) SDL_Log("VALIDATE: rendered frame appears BLANK");
+    return levelOk && frameOk;
+}
+
+bool Game::ValidateLevel() const
+{
+    if (tileMap_.GetWidth() <= 0 || tileMap_.GetHeight() <= 0)
+    {
+        SDL_Log("VALIDATE: level has zero dimensions");
+        return false;
+    }
+
+    bool hasPlayer = false;
+    bool hasBoss = false;
+    int ptx = -1, pty = -1, btx = -1, bty = -1;
+    for (const auto& e : tileMap_.GetEntities())
+    {
+        if (e.type == EntityType::Player) { hasPlayer = true; ptx = e.tx; pty = e.ty; }
+        if (e.type == EntityType::Boss) { hasBoss = true; btx = e.tx; bty = e.ty; }
+    }
+    if (!hasPlayer) { SDL_Log("VALIDATE: no player spawn"); return false; }
+    if (!hasBoss) { SDL_Log("VALIDATE: no boss"); return false; }
+
+    const int ts = tileMap_.GetTileSize();
+    const SDL_FRect pbox{static_cast<float>(ptx * ts), static_cast<float>(pty * ts),
+                         static_cast<float>(ts), static_cast<float>(ts)};
+    if (pixelTerrain_.RectSolid(pbox.x + 2, pbox.y + 2, pbox.w - 4, pbox.h - 4))
+    {
+        SDL_Log("VALIDATE: player spawn is embedded in terrain");
+        return false;
+    }
+
+    // Flood fill over non-indestructible tiles (destructible can be smashed).
+    const int W = tileMap_.GetWidth();
+    const int H = tileMap_.GetHeight();
+    std::vector<char> visited(static_cast<std::size_t>(W) * H, 0);
+    std::vector<int> stack;
+    stack.push_back(pty * W + ptx);
+    visited[stack.back()] = 1;
+    const int dx[4] = {1, -1, 0, 0};
+    const int dy[4] = {0, 0, 1, -1};
+    while (!stack.empty())
+    {
+        const int idx = stack.back();
+        stack.pop_back();
+        const int x = idx % W;
+        const int y = idx / W;
+        for (int k = 0; k < 4; ++k)
+        {
+            const int nx = x + dx[k];
+            const int ny = y + dy[k];
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+            const int nidx = ny * W + nx;
+            if (visited[nidx]) continue;
+            const int t = tileMap_.GetTileRef(nx, ny).type;
+            if (t == 1 || t == 4) continue;  // indestructible blocks
+            visited[nidx] = 1;
+            stack.push_back(nidx);
+        }
+    }
+    if (!visited[static_cast<std::size_t>(bty) * W + btx])
+    {
+        SDL_Log("VALIDATE: boss is unreachable from the player spawn");
+        return false;
+    }
+
+    return true;
+}
+
+bool Game::ValidateFrame()
+{
+    if (renderer_ == nullptr || frameTarget_ == nullptr) return false;
+
+    SDL_SetRenderTarget(renderer_, frameTarget_);
+    SDL_Rect rect{0, 0, width_, height_};
+    SDL_Surface* surf = SDL_RenderReadPixels(renderer_, &rect);
+    SDL_SetRenderTarget(renderer_, nullptr);
+    if (surf == nullptr) return false;
+
+    const SDL_PixelFormatDetails* fmt = SDL_GetPixelFormatDetails(surf->format);
+    if (fmt == nullptr)
+    {
+        SDL_DestroySurface(surf);
+        return false;
+    }
+
+    const long total = static_cast<long>(surf->w) * surf->h;
+    long nonBg = 0;
+    for (int y = 0; y < surf->h; ++y)
+    {
+        const Uint8* row = static_cast<const Uint8*>(surf->pixels) + y * surf->pitch;
+        for (int x = 0; x < surf->w; ++x)
+        {
+            const Uint32 px = *reinterpret_cast<const Uint32*>(row + x * fmt->bytes_per_pixel);
+            Uint8 r = 0, g = 0, b = 0, a = 0;
+            SDL_GetRGBA(px, fmt, nullptr, &r, &g, &b, &a);
+            if (std::abs(static_cast<int>(r) - 18) + std::abs(static_cast<int>(g) - 22) +
+                std::abs(static_cast<int>(b) - 30) > 24)
+            {
+                ++nonBg;
+            }
+        }
+    }
+    SDL_DestroySurface(surf);
+
+    const double ratio = static_cast<double>(nonBg) / static_cast<double>(total);
+    SDL_Log("VALIDATE: non-background pixel ratio = %.3f", ratio);
+    return ratio > 0.02;
 }
 
 void Game::Shutdown()
@@ -436,8 +569,7 @@ void Game::HandleEvents()
             {
                 if (state_ == State::GameOver || state_ == State::Victory)
                 {
-                    ResetLevel();
-                    state_ = State::Playing;
+                    RestartRun();
                 }
             }
         }
@@ -506,8 +638,7 @@ void Game::HandleEvents()
                     else if (state_ == State::Paused) state_ = State::Playing;
                     else if (state_ == State::GameOver || state_ == State::Victory)
                     {
-                        ResetLevel();
-                        state_ = State::Playing;
+                        RestartRun();
                     }
                     break;
                 case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
@@ -516,8 +647,7 @@ void Game::HandleEvents()
                 case SDL_GAMEPAD_BUTTON_BACK:
                     if (state_ == State::GameOver || state_ == State::Victory)
                     {
-                        ResetLevel();
-                        state_ = State::Playing;
+                        RestartRun();
                     }
                     break;
                 default: break;
@@ -1052,26 +1182,12 @@ void Game::Update(float deltaTime)
     FlushEvents();
     UpdateCamera(deltaTime);
 
-    // Victory condition: boss defeated → extraction to next level.
+    // Victory: boss defeated and player reached the extraction (far right).
     bool bossAlive = false;
     for (auto& e : enemies_) if (e->GetType() == EnemyType::Boss) bossAlive = true;
     if (!bossAlive && player_->GetPosition().x > pixelTerrain_.GetPixelWidth() - 200.0f)
     {
-        if (currentLevelIndex_ + 1 < static_cast<int>(levelPaths_.size()))
-        {
-            if (LoadLevel(currentLevelIndex_ + 1))
-            {
-                ResetLevel();
-            }
-            else
-            {
-                state_ = State::Victory;
-            }
-        }
-        else
-        {
-            state_ = State::Victory;
-        }
+        state_ = State::Victory;
     }
 }
 
@@ -1581,6 +1697,11 @@ void Game::LoadConfig(const std::string& path)
     {
         try { int v = std::stoi(heightIt->second); if (v > 0) height_ = v; } catch (...) {}
     }
+    const auto seedIt = values.find("seed");
+    if (seedIt != values.end() && !seedIt->second.empty())
+    {
+        try { levelSeed_ = static_cast<uint32_t>(std::stoul(seedIt->second)); hasSeed_ = true; } catch (...) {}
+    }
 }
 
 bool Game::LoadLevel(const std::string& path)
@@ -1617,6 +1738,34 @@ bool Game::LoadLevel(int index)
     }
     currentLevelIndex_ = index;
     return LoadLevel(levelPaths_[index]);
+}
+
+bool Game::LoadProceduralLevel()
+{
+    levelGen_.Generate(tileMap_, levelSeed_, 1);
+    currentLevelPath_ = "procedural://" + std::to_string(levelSeed_);
+    if (!pixelTerrain_.InitFromTileMap(tileMap_, renderer_))
+    {
+        SDL_Log("LoadProceduralLevel: failed to build terrain (seed %u)", levelSeed_);
+        return false;
+    }
+    return true;
+}
+
+void Game::RestartRun()
+{
+    // New seed each run (simple LCG mix of the previous seed and time).
+    levelSeed_ = static_cast<uint32_t>(SDL_GetTicks()) * 1664525u + levelSeed_ + 1013904223u;
+    hasSeed_ = false;
+    if (LoadProceduralLevel())
+    {
+        ResetLevel();
+        state_ = State::Playing;
+    }
+    else
+    {
+        state_ = State::GameOver;
+    }
 }
 
 void Game::ResetLevel()

@@ -30,6 +30,12 @@ static unsigned int HashCoords(int x, int y)
     return h;
 }
 
+// Wang edge colours: one bit per edge, derived from the edge's own
+// coordinates so the two tiles sharing an edge always agree. Horizontal and
+// vertical edges use swapped coordinates to decorrelate them.
+static int EdgeColorH(int x, int y) { return static_cast<int>(HashCoords(x, y) & 1u); }
+static int EdgeColorV(int x, int y) { return static_cast<int>(HashCoords(y, x) & 1u); }
+
 bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* renderer, int scale, bool doCollapse)
 {
     dirtyFull_ = true;
@@ -78,34 +84,63 @@ bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* rendere
             int endX = (tx + 1) * tileMap.GetTileSize() / scale_;
             int endY = (ty + 1) * tileMap.GetTileSize() / scale_;
 
-            // Base colors per tile type (crisp, survives scale=2).
+            // True 2-edge Wang: every edge has a colour (0/1) derived from the
+            // edge's own coordinates, so the two tiles sharing an edge always
+            // agree. Tile index = top + 2*right + 4*bottom + 8*left (0..15).
+            const int topC    = EdgeColorH(tx, ty);
+            const int bottomC = EdgeColorH(tx, ty + 1);
+            const int leftC   = EdgeColorV(tx, ty);
+            const int rightC  = EdgeColorV(tx, ty + 1);
+            const int wangIdx = topC + 2 * rightC + 4 * bottomC + 8 * leftC;
+            (void)wangIdx;  // the four colours fully determine the tile
+
+            // Exposed edges (neighbour empty) get a dark outline + bevel.
+            const bool openTop    = !tileMap.IsSolid(tx, ty - 1);
+            const bool openBottom = !tileMap.IsSolid(tx, ty + 1);
+            const bool openLeft   = !tileMap.IsSolid(tx - 1, ty);
+            const bool openRight  = !tileMap.IsSolid(tx + 1, ty);
+
+            // Base colours per tile type (crisp, survive scale=2).
             Uint8 baseR = 70, baseG = 70, baseB = 80;
-            Uint8 shadeR = 50, shadeG = 50, shadeB = 60; // darker variant
-            Uint8 lightR = 90, lightG = 90, lightB = 100; // lighter variant
+            Uint8 shadeR = 50, shadeG = 50, shadeB = 60;
+            Uint8 lightR = 90, lightG = 90, lightB = 100;
+            Uint8 lineR = 14, lineG = 20, lineB = 12;   // dark outline/seam
+            Uint8 rivetR = 96, rivetG = 124, rivetB = 84; // rivet/bolt
 
             switch (type)
             {
-                case 1: // solid indestructible (#) - dark metal plates
-                    baseR = 60; baseG = 60; baseB = 66;
-                    shadeR = 40; shadeG = 40; shadeB = 46;
-                    lightR = 80; lightG = 80; lightB = 86;
+                case 1: // solid indestructible (#) - dark grassy-green alloy
+                    baseR = 30; baseG = 48; baseB = 30;
+                    shadeR = 20; shadeG = 34; shadeB = 20;
+                    lightR = 48; lightG = 70; lightB = 44;
+                    lineR = 10; lineG = 16; lineB = 10;
+                    rivetR = 74; rivetG = 98; rivetB = 66;
                     break;
-                case 2: // destructible (D) - brown dirt/concrete
-                    baseR = 110; baseG = 90; baseB = 60;
-                    shadeR = 80; shadeG = 60; shadeB = 30;
-                    lightR = 140; lightG = 120; lightB = 80;
+                case 2: // destructible (D) - futuristic carbon with energy cracks
+                    baseR = 36; baseG = 40; baseB = 52;
+                    shadeR = 22; shadeG = 24; shadeB = 32;
+                    lightR = 60; lightG = 70; lightB = 90;
+                    lineR = 12; lineG = 12; lineB = 18;
+                    rivetR = 80; rivetG = 90; rivetB = 110;
                     break;
-                case 3: // reinforced (R) - medium gray plating
-                    baseR = 100; baseG = 110; baseB = 90;
-                    shadeR = 70; shadeG = 80; shadeB = 60;
-                    lightR = 130; lightG = 140; lightB = 120;
+                case 3: // reinforced (R) - lighter green alloy
+                    baseR = 56; baseG = 84; baseB = 50;
+                    shadeR = 40; shadeG = 62; shadeB = 36;
+                    lightR = 80; lightG = 110; lightB = 68;
+                    lineR = 16; lineG = 24; lineB = 14;
+                    rivetR = 110; rivetG = 140; rivetB = 96;
                     break;
-                case 4: // indestructible distinct (X) - reinforced bulkhead
-                    baseR = 70; baseG = 60; baseB = 80;
-                    shadeR = 50; shadeG = 40; shadeB = 60;
-                    lightR = 90; lightG = 80; lightB = 100;
+                case 4: // indestructible (X) - grassy green metal (main type)
+                    baseR = 40; baseG = 60; baseB = 36;
+                    shadeR = 28; shadeG = 44; shadeB = 26;
+                    lightR = 60; lightG = 86; lightB = 52;
+                    lineR = 14; lineG = 20; lineB = 12;
+                    rivetR = 96; rivetG = 124; rivetB = 84;
                     break;
             }
+
+            const int tileW = endX - startX;
+            const int tileH = endY - startY;
 
             for (int py = startY; py < endY && py < height_; ++py)
             {
@@ -116,49 +151,73 @@ bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* rendere
                     hardness_[idx] = hardness;
 
                     const unsigned int hv = HashCoords(px, py);
-
-                    // Determine base shade (lighter or darker variant).
                     Uint8 r = baseR, g = baseG, b = baseB;
 
-                    // Horizontal banding: alternating lighter/darker stripes.
-                    // Survives scale=2 because bands are 2-4 terrain pixels thick.
-                    const int band = (py - startY) % 6;
-                    if (band == 0 || band == 3)
+                    // Subtle deterministic grain.
+                    if ((hv % 16) == 0)
                     {
-                        r = lightR; g = lightG; b = lightB;
-                    }
-                    else if (band == 2 || band == 5)
-                    {
-                        r = shadeR; g = shadeG; b = shadeB;
+                        r = static_cast<Uint8>(std::max(0, static_cast<int>(r) - 6));
+                        g = static_cast<Uint8>(std::max(0, static_cast<int>(g) - 6));
+                        b = static_cast<Uint8>(std::max(0, static_cast<int>(b) - 6));
                     }
 
-                    // Edge darkening: darker pixels at tile borders.
-                    const bool atTopEdge = (py == startY);
-                    const bool atBottomEdge = (py == endY - 1);
-                    const bool atLeftEdge = (px == startX);
-                    const bool atRightEdge = (px == endX - 1);
-                    if (atTopEdge || atBottomEdge || atLeftEdge || atRightEdge)
+                    const int lx = px - startX;
+                    const int ly = py - startY;
+                    const bool onEdge = (ly == 0 || ly == tileH - 1 || lx == 0 || lx == tileW - 1);
+                    const bool innerCorner =
+                        (lx == 2 || lx == tileW - 3) && (ly == 2 || ly == tileH - 3);
+
+                    // Top edge strip.
+                    if (ly == 0)
                     {
-                        r = static_cast<Uint8>(std::max(0, static_cast<int>(r) - 20));
-                        g = static_cast<Uint8>(std::max(0, static_cast<int>(g) - 20));
-                        b = static_cast<Uint8>(std::max(0, static_cast<int>(b) - 20));
+                        if (openTop || topC == 0) { r = lineR; g = lineG; b = lineB; }
+                        else { r = lightR; g = lightG; b = lightB; if (lx % 4 == 0) { r = rivetR; g = rivetG; b = rivetB; } }
+                    }
+                    else if (ly == 1 && openTop) { r = lightR; g = lightG; b = lightB; }
+
+                    // Bottom edge strip.
+                    if (ly == tileH - 1)
+                    {
+                        if (openBottom || bottomC == 0) { r = lineR; g = lineG; b = lineB; }
+                        else { r = lightR; g = lightG; b = lightB; if (lx % 4 == 0) { r = rivetR; g = rivetG; b = rivetB; } }
+                    }
+                    else if (ly == tileH - 2 && openBottom) { r = shadeR; g = shadeG; b = shadeB; }
+
+                    // Left edge strip.
+                    if (lx == 0)
+                    {
+                        if (openLeft || leftC == 0) { r = lineR; g = lineG; b = lineB; }
+                        else { r = lightR; g = lightG; b = lightB; if (ly % 4 == 0) { r = rivetR; g = rivetG; b = rivetB; } }
+                    }
+                    else if (lx == 1 && openLeft) { r = lightR; g = lightG; b = lightB; }
+
+                    // Right edge strip.
+                    if (lx == tileW - 1)
+                    {
+                        if (openRight || rightC == 0) { r = lineR; g = lineG; b = lineB; }
+                        else { r = lightR; g = lightG; b = lightB; if (ly % 4 == 0) { r = rivetR; g = rivetG; b = rivetB; } }
+                    }
+                    else if (lx == tileW - 2 && openRight) { r = shadeR; g = shadeG; b = shadeB; }
+
+                    // Interior plate: staggered mid-seam + inner corner rivets.
+                    if (!onEdge)
+                    {
+                        if ((tx + ty) & 1)
+                        {
+                            if (lx == tileW / 2) { r = shadeR; g = shadeG; b = shadeB; }
+                        }
+                        else
+                        {
+                            if (ly == tileH / 2) { r = shadeR; g = shadeG; b = shadeB; }
+                        }
+                        if (innerCorner) { r = rivetR; g = rivetG; b = rivetB; }
                     }
 
-                    // Bolt/rivet dots: single darker pixels at regular intervals.
-                    const bool boltDot = ((px - startX) % 4 == 0) && ((py - startY) % 4 == 0);
-                    if (boltDot && !(atTopEdge || atBottomEdge || atLeftEdge || atRightEdge))
+                    // Carbon destructible: glowing energy cracks (cyan/orange).
+                    if (type == 2 && !onEdge)
                     {
-                        r = static_cast<Uint8>(std::max(0, static_cast<int>(r) - 30));
-                        g = static_cast<Uint8>(std::max(0, static_cast<int>(g) - 30));
-                        b = static_cast<Uint8>(std::max(0, static_cast<int>(b) - 30));
-                    }
-
-                    // Occasional darker soot/rust fleck from deterministic noise.
-                    if ((hv % 64) == 0 && !(boltDot))
-                    {
-                        r = static_cast<Uint8>(std::max(0, static_cast<int>(r) - 40));
-                        g = static_cast<Uint8>(std::max(0, static_cast<int>(g) - 40));
-                        b = static_cast<Uint8>(std::max(0, static_cast<int>(b) - 40));
+                        if ((hv % 37) == 0) { r = 80; g = 220; b = 255; }
+                        else if ((hv % 53) == 0) { r = 255; g = 140; b = 40; }
                     }
 
                     color_[idx] = SDL_MapRGBA(fmt, nullptr, r, g, b, 255);

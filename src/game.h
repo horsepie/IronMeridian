@@ -15,6 +15,7 @@
 #include "projectile.h"
 #include "projectile_pool.h"
 #include "tilemap.h"
+#include "levelgen.h"
 #include "editor.h"
 
 #ifdef HAVE_SDL_TTF
@@ -37,6 +38,11 @@ public:
 
     bool IsRunning() const { return isRunning_; }
 
+    // Headless validation used by `make smoke` (--validate): run N frames and
+    // assert the level is populated/connected and the rendered frame is not
+    // blank. Returns false (and logs) on any failure.
+    bool RunValidation(int frames);
+
 private:
     void HandleEvents();
     void Update(float deltaTime);
@@ -44,10 +50,15 @@ private:
     void LoadConfig(const std::string& configPath);
     bool LoadLevel(const std::string& path);
     bool LoadLevel(int index);
+    bool LoadProceduralLevel();
     void ResetLevel();
+    void RestartRun();
     void FlushEvents();
     void UpdateCamera(float deltaTime);
     void RenderHUD();
+
+    bool ValidateLevel() const;
+    bool ValidateFrame();
 
     // Editor integration
     void EnterEditor();
@@ -135,6 +146,11 @@ private:
 
     int currentLevelIndex_ = 0;
     std::vector<std::string> levelPaths_;
+
+    // Procedural level: a fresh seed each run (unless config pins one).
+    uint32_t levelSeed_ = 0;
+    bool hasSeed_ = false;
+    LevelGenerator levelGen_;
 
     bool bossDefeated_ = false;
 

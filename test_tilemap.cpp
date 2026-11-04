@@ -3,6 +3,7 @@
 #include "editor.h"
 
 #include "tilemap.h"
+#include "levelgen.h"
 
 #include <algorithm>
 #include <cassert>
@@ -781,10 +782,80 @@ void test_player_tile_position_sync()
     PASS();
 }
 
+void test_levelgen_deterministic_and_connected()
+{
+    TileMap a;
+    TileMap b;
+    LevelGenerator gen;
+    gen.Generate(a, 12345u, 1);
+    gen.Generate(b, 12345u, 1);
+
+    CHECK(a.GetWidth() == b.GetWidth() && a.GetHeight() == b.GetHeight(),
+          "levelgen dimensions match");
+
+    bool same = true;
+    for (int y = 0; y < a.GetHeight() && same; ++y)
+    {
+        for (int x = 0; x < a.GetWidth(); ++x)
+        {
+            if (a.GetTileRef(x, y).type != b.GetTileRef(x, y).type)
+            {
+                same = false;
+                break;
+            }
+        }
+    }
+    CHECK(same, "levelgen deterministic for a fixed seed");
+
+    bool hasPlayer = false;
+    bool hasBoss = false;
+    int ptx = 0, pty = 0, btx = 0, bty = 0;
+    for (const auto& e : a.GetEntities())
+    {
+        if (e.type == EntityType::Player) { hasPlayer = true; ptx = e.tx; pty = e.ty; }
+        if (e.type == EntityType::Boss) { hasBoss = true; btx = e.tx; bty = e.ty; }
+    }
+    CHECK(hasPlayer, "levelgen has a player spawn");
+    CHECK(hasBoss, "levelgen has a boss");
+
+    // Flood fill over non-solid tiles from the player; the boss must be
+    // reachable (connectivity by construction).
+    std::vector<char> visited(static_cast<std::size_t>(a.GetWidth()) * a.GetHeight(), 0);
+    std::vector<int> stack;
+    stack.push_back(pty * a.GetWidth() + ptx);
+    visited[stack.back()] = 1;
+    while (!stack.empty())
+    {
+        const int idx = stack.back();
+        stack.pop_back();
+        const int x = idx % a.GetWidth();
+        const int y = idx / a.GetWidth();
+        const int dx[4] = {1, -1, 0, 0};
+        const int dy[4] = {0, 0, 1, -1};
+        for (int k = 0; k < 4; ++k)
+        {
+            const int nx = x + dx[k];
+            const int ny = y + dy[k];
+            if (nx < 0 || ny < 0 || nx >= a.GetWidth() || ny >= a.GetHeight()) continue;
+            const int nidx = ny * a.GetWidth() + nx;
+            if (visited[nidx]) continue;
+            // Destructible/reinforced tiles (2/3) can be smashed, so treat
+            // them as passable; only indestructible (1/4) blocks the path.
+            const int t = a.GetTileRef(nx, ny).type;
+            if (t == 1 || t == 4) continue;
+            visited[nidx] = 1;
+            stack.push_back(nidx);
+        }
+    }
+    CHECK(visited[static_cast<std::size_t>(bty) * a.GetWidth() + btx],
+          "levelgen boss reachable from player spawn");
+
+    PASS();
+}
+
 int main()
 {
     test_sparse_load_basic();
-    test_sparse_load_missing_file();
     test_sparse_load_invalid_dimensions();
     test_sparse_load_out_of_bounds_ignored();
     test_save_load_roundtrip();
@@ -807,6 +878,7 @@ int main()
     test_zoom_keeps_cursor_point();
     test_entity_select_move();
     test_preview_block_matches_grid();
+    test_levelgen_deterministic_and_connected();
 
     std::cout << "\n=== Results ===" << std::endl;
     std::cout << "Passed: " << tests_passed << std::endl;

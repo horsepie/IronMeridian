@@ -725,14 +725,19 @@ void Editor::RenderSidebar()
         y += lineH;
     };
 
-    auto paletteSwatch = [&](const char* text, bool active)
+    auto paletteSwatch = [&](const char* text, bool active, Uint8 r, Uint8 g, Uint8 b)
     {
         if (y + paletteH > static_cast<float>(winH_) - bottomMargin) return;
-        SDL_SetRenderDrawColor(renderer_, active ? 255 : 100, active ? 255 : 100, active ? 100 : 100, 255);
+        SDL_SetRenderDrawColor(renderer_, r, g, b, 255);
         SDL_FRect sw{sx + 8.0f, y, 14.0f, 14.0f};
         SDL_RenderFillRect(renderer_, &sw);
         SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 255);
         SDL_RenderRect(renderer_, &sw);
+        if (active)
+        {
+            SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 255);
+            SDL_RenderRect(renderer_, &sw);
+        }
         RenderText(sx + 26.0f, y - 1.0f, text, {255, 255, 255, 255});
         y += paletteH;
     };
@@ -741,10 +746,12 @@ void Editor::RenderSidebar()
     y += 2.0f;
     label("Brush (0-4):");
     const char* typeNames[] = {"Empty", "Solid", "Destruct", "Reinforced", "Indestruct"};
+    const Uint8 typeCol[5][3] = {
+        {20, 20, 24}, {30, 48, 30}, {36, 40, 52}, {56, 84, 50}, {40, 60, 36}};
     for (int i = 0; i < 5; ++i)
     {
         bool active = (brushType_ == i && brushEntity_ == EntityType::None);
-        paletteSwatch(typeNames[i], active);
+        paletteSwatch(typeNames[i], active, typeCol[i][0], typeCol[i][1], typeCol[i][2]);
     }
     y += 2.0f;
 
@@ -756,7 +763,7 @@ void Editor::RenderSidebar()
     for (size_t i = 0; i < 9; ++i)
     {
         bool active = (brushEntity_ == entTypes[i]);
-        paletteSwatch(entNames[i], active);
+        paletteSwatch(entNames[i], active, 120, 120, 140);
     }
     y += 4.0f;
 

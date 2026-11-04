@@ -12,7 +12,7 @@ See `proposal.md`. Deviations from the Week 2 proposal:
 - **Feature added post-playtesting:** A debris-cleanup/hoover ability was added after friends reported that leftover rubble cluttered levels and made traversal frustrating (see Playtesting Evidence and Reflection).
 
 ## Gameplay Description
-Iron Meridian is a 2D side-scrolling twin-stick mecha shooter. The player pilots a prototype assault suit through collapsing industrial levels, fighting turrets, soldiers, tanks, drones, a miniboss and a final boss. Movement uses momentum, dash, hover (jetpack) and shield. Combat uses twin-stick aiming (mouse or controller) with swappable weapons (Vulcan, Laser, Punch) and missiles. Terrain is pixel-based and destructible: explosions carve routes, reveal secrets and power-ups, and collapsing rubble can damage entities. The player collects health and weapon pickups, reaches checkpoints, and extracts at the end of each level.
+Iron Meridian is a 2D side-scrolling twin-stick mecha shooter. The player pilots a prototype assault suit through a procedurally generated branching industrial level (a new layout each run), fighting turrets, soldiers, tanks, drones, a miniboss and a final boss. Movement uses momentum, dash, hover (jetpack) and shield. Combat uses twin-stick aiming (mouse or controller) with swappable weapons (Vulcan, Laser, Punch) and missiles. Terrain is pixel-based and destructible: explosions carve routes, reveal secrets and power-ups, and collapsing rubble can damage entities. The player collects health and weapon pickups, smashes destructible barriers, and extracts at the end of the level.
 
 ## Dependencies
 - **SDL3** (required) — bundled under `SDL3/`
@@ -35,7 +35,8 @@ AI (opencode) was used for code generation, refactoring, documentation and plann
 - **Combat:** twin-stick aiming, Vulcan/Laser/Punch weapons with power-up tiers, missiles.
 - **Destruction:** pixel terrain carving on impact/explosion; unsupported terrain collapses into debris; debris piles up (redeposit) and can be vacuumed.
 - **Collision:** per-axis AABB resolution against `PixelTerrain`.
-- **File loading:** `assets/config.txt` and `assets/level1.txt`/`level2.txt` parsed at runtime by `file_manager`.
+- **Procedural level:** `LevelGenerator` builds a branching room/corridor layout from a seeded xorshift32 PRNG (fresh seed each run, or pinned via `seed=` in config), with destructible barriers, enemy/pickup population and a boss room.
+- **File loading:** `assets/config.txt` parsed at runtime; the text level loader is retained only as a debug fallback.
 - **Audio:** procedural square-wave SFX with pitch variation, distance attenuation and overlapping playback via `AudioManager`.
 - **Input:** normalised `PlayerInput` for keyboard/mouse and optional SDL3 gamepad twin-stick.
 
@@ -66,6 +67,8 @@ Patterns (Nystrom): State, Object Pool, Event Queue, Component, Factory
 Screenshots are captured during playtesting and stored under `docs/playtesting/screenshots/`. Add in-game captures here (title screen, level 1 vertical shaft, boss fight, terrain destruction in action).
 
 ## Exception Handling and Test Cases
+- `make test` runs unit tests (TileMap, Editor, and procedural level generation: determinism, connectivity, boss reachable).
+- `make smoke` runs the real game headless for 120 frames (`--validate`) and fails on an empty/disconnected level or a blank rendered frame (reads back the framebuffer).
 - `Game::LoadLevel` / `TileMap::LoadFromFile` return `bool` and log failures; missing/invalid level files do not crash the game.
 - `TileMap::LoadFromFile` validates grid dimensions and row counts before use.
 - Missing audio files are non-fatal; `AudioManager` continues without sound.

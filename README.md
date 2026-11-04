@@ -5,11 +5,11 @@ A 2D side-scrolling twin-stick mecha shooter prototype built with SDL3 and moder
 Developed for **COMP3016: Immersive Game Technologies** coursework. Built and tested in **Visual Studio 2022** on Windows.
 
 ## Gameplay
-- Traverse handcrafted, destructible levels using momentum, dash, hover and shield.
+- Traverse a **procedurally generated branching level** (a new layout each run) using momentum, dash, hover and shield.
+- Smash through destructible barriers, clear rooms of enemies, and fight in narrow corridors.
 - Twin-stick aiming (mouse or controller) with swappable weapons (Vulcan, Laser, Punch) and missiles.
 - Carve terrain with explosions to open routes and reveal pickups.
-- Fight turrets, soldiers, tanks, drones, a miniboss and a final boss.
-- Reach checkpoints and the extraction point to complete a level.
+- Fight turrets, soldiers, tanks, drones, a miniboss and a final boss, then reach extraction.
 
 ## Controls
 | Input | Action |
@@ -62,6 +62,15 @@ make clean      # remove build artifacts
 ```
 
 Requires SDL3 development headers. Optional SDL3_ttf / SDL3_image are auto-detected via `pkg-config`.
+
+## Testing
+```bash
+make test    # unit tests (TileMap, Editor, procedural level gen)
+make smoke   # headless end-to-end: runs 120 frames and fails on an empty level,
+             # missing/disconnected player/boss, or a blank rendered frame
+```
+`make smoke` uses `SDL_VIDEODRIVER=dummy`/`SDL_AUDIODRIVER=dummy` and the game's
+`--validate --frames N` mode (reads back the rendered frame and checks it is not blank).
 
 ## Project Structure
 ```
