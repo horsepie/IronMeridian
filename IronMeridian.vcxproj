@@ -51,6 +51,9 @@
     <ClCompile Include="src\projectile.cpp" />
     <ClCompile Include="src\projectile_pool.cpp" />
     <ClCompile Include="src\tilemap.cpp" />
+    <ClCompile Include="src\background.cpp" />
+    <ClCompile Include="src\decorations.cpp" />
+    <ClCompile Include="src\font.cpp" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
@@ -105,26 +108,26 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
-    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\;$(LibraryPath)</LibraryPath>
+    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
+    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
-    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\;$(LibraryPath)</LibraryPath>
+    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
+    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
-    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\;$(LibraryPath)</LibraryPath>
+    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
+    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
-    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\;$(LibraryPath)</LibraryPath>
+    <IncludePath>$(SolutionDir)SDL3\SDL3-3.4.20\include;$(SolutionDir)SDL3\SDL3_image-3.4.8\include;$(ProjectDir)third_party\libxmp\include;$(ProjectDir)third_party\libxmp\src;$(IncludePath)</IncludePath>
+    <LibraryPath>$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\;$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>HAVE_SDL_IMAGE;HAVE_SDL_TTF;WIN32;_DEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>HAVE_SDL_IMAGE;WIN32;_DEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
@@ -133,12 +136,11 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalDependencies>SDL3.lib;
 SDL3_image.lib
-;SDL3_ttf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /Y /I "$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\*.dll" "$(OutDir)"
 xcopy /Y /I "$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\*.dll" "$(OutDir)"
-xcopy /Y /I "$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\*.dll" "$(OutDir)"
 xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
@@ -148,7 +150,7 @@ xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>HAVE_SDL_IMAGE;HAVE_SDL_TTF;WIN32;NDEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>HAVE_SDL_IMAGE;WIN32;NDEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
@@ -159,12 +161,11 @@ xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalDependencies>SDL3.lib;
 SDL3_image.lib
-;SDL3_ttf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /Y /I "$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\*.dll" "$(OutDir)"
 xcopy /Y /I "$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\*.dll" "$(OutDir)"
-xcopy /Y /I "$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\*.dll" "$(OutDir)"
 xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
@@ -172,7 +173,7 @@ xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>HAVE_SDL_IMAGE;HAVE_SDL_TTF;_DEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>HAVE_SDL_IMAGE;_DEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
@@ -181,12 +182,11 @@ xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalDependencies>SDL3.lib;
 SDL3_image.lib
-;SDL3_ttf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /Y /I "$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\*.dll" "$(OutDir)"
 xcopy /Y /I "$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\*.dll" "$(OutDir)"
-xcopy /Y /I "$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\*.dll" "$(OutDir)"
 xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
@@ -196,7 +196,7 @@ xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>HAVE_SDL_IMAGE;HAVE_SDL_TTF;NDEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>HAVE_SDL_IMAGE;NDEBUG;_CONSOLE;HAVE_LIBXMP;LIBXMP_STATIC;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
@@ -207,18 +207,197 @@ xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalDependencies>SDL3.lib;
 SDL3_image.lib
-;SDL3_ttf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /Y /I "$(SolutionDir)SDL3\SDL3-3.4.20\lib\x64\*.dll" "$(OutDir)"
 xcopy /Y /I "$(SolutionDir)SDL3\SDL3_image-3.4.8\lib\x64\*.dll" "$(OutDir)"
-xcopy /Y /I "$(SolutionDir)SDL3\SDL3_ttf-3.2.2\lib\x64\*.dll" "$(OutDir)"
 xcopy /Y /I /E "$(ProjectDir)assets" "$(OutDir)assets\"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <!-- Vendored libxmp (module music). Wildcard so new upstream sources are picked up. -->
-    <ClCompile Include="third_party\libxmp\src\**\*.c" />
+    <ClCompile Include="third_party\libxmp\src\control.c" />
+    <ClCompile Include="third_party\libxmp\src\dataio.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\arc.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\arcfs.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\arc_unpack.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\bunzip2.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\crc32.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\depacker.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\gunzip.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\ice.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\ice_unpack.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\ext_header.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lh1_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lh5_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lh6_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lh7_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lha_basic_reader.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lha_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lha_file_header.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lha_input_stream.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lha_reader.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lhx_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lk7_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lz5_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\lzs_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\macbinary.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\null_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\pm1_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lhasa\pm2_decoder.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lzx.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\lzx_unpack.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\miniz_zip.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\mmcmp.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\ppdepack.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\ptpopen.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\s404_dec.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\uncompress.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\unlha.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\unsqsh.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\unxz.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\unzip.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\xfd.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\xfd_link.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\xfnmatch.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\xz_dec_lzma2.c" />
+    <ClCompile Include="third_party\libxmp\src\depackers\xz_dec_stream.c" />
+    <ClCompile Include="third_party\libxmp\src\effects.c" />
+    <ClCompile Include="third_party\libxmp\src\extras.c" />
+    <ClCompile Include="third_party\libxmp\src\far_extras.c" />
+    <ClCompile Include="third_party\libxmp\src\filetype.c" />
+    <ClCompile Include="third_party\libxmp\src\filter.c" />
+    <ClCompile Include="third_party\libxmp\src\flow.c" />
+    <ClCompile Include="third_party\libxmp\src\flt_extras.c" />
+    <ClCompile Include="third_party\libxmp\src\format.c" />
+    <ClCompile Include="third_party\libxmp\src\hio.c" />
+    <ClCompile Include="third_party\libxmp\src\hmn_extras.c" />
+    <ClCompile Include="third_party\libxmp\src\lfo.c" />
+    <ClCompile Include="third_party\libxmp\src\load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\669_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\abk_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\amf_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\arch_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\asylum_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\chip_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\coco_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\common.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\dbm_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\digi_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\dt_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\emod_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\far_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\flt_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\fnk_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\gal4_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\gal5_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\gdm_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\hmn_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\ice_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\iff.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\imf_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\ims_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\it_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\itsex.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\liq_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\lzw.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\masi16_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\masi_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\mdl_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\med2_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\med3_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\med4_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\mfp_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\mgt_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\mmd1_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\mmd3_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\mmd_common.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\mod_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\mtm_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\muse_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\no_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\okt_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\ac1d.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\di.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\eureka.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\fc-m.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\fuchs.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\fuzzac.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\gmc.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\heatseek.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\hrt.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\ksm.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\mp.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\noiserun.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\novotrade.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\np1.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\np2.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\np3.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\p40.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\p61a.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\pha.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\pm10c.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\pm18a.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\pp10.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\pp21.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\prowiz.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\prun1.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\prun2.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\ptktable.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\skyt.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\starpack.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\tdd.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\theplayer.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\titanics.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\tp1.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\tp3.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\tuning.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\unic2.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\unic.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\wn.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\xann.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\prowizard\zen.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\pt3_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\ptm_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\pw_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\rtm_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\s3m_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\sample.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\sfx_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\stim_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\st_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\stm_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\stx_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\sym_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\ult_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\umx_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\voltable.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\vorbis.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\xmf_load.c" />
+    <ClCompile Include="third_party\libxmp\src\loaders\xm_load.c" />
+    <ClCompile Include="third_party\libxmp\src\load_helpers.c" />
+    <ClCompile Include="third_party\libxmp\src\md5.c" />
+    <ClCompile Include="third_party\libxmp\src\med_extras.c" />
+    <ClCompile Include="third_party\libxmp\src\memio.c" />
+    <ClCompile Include="third_party\libxmp\src\miniz_tinfl.c" />
+    <ClCompile Include="third_party\libxmp\src\misc.c" />
+    <ClCompile Include="third_party\libxmp\src\mix_all.c" />
+    <ClCompile Include="third_party\libxmp\src\mixer.c" />
+    <ClCompile Include="third_party\libxmp\src\mix_paula.c" />
+    <ClCompile Include="third_party\libxmp\src\mkstemp.c" />
+    <ClCompile Include="third_party\libxmp\src\path.c" />
+    <ClCompile Include="third_party\libxmp\src\period.c" />
+    <ClCompile Include="third_party\libxmp\src\player.c">
+      <ObjectFileName>$(IntDir)libxmp_player.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="third_party\libxmp\src\read_event.c" />
+    <ClCompile Include="third_party\libxmp\src\rng.c" />
+    <ClCompile Include="third_party\libxmp\src\scan.c" />
+    <ClCompile Include="third_party\libxmp\src\smix.c" />
+    <ClCompile Include="third_party\libxmp\src\tempfile.c" />
+    <ClCompile Include="third_party\libxmp\src\virtual.c" />
+    <ClCompile Include="third_party\libxmp\src\win32.c" />
     <ClInclude Include="third_party\libxmp\include\**\*.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

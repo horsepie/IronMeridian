@@ -29,6 +29,10 @@ build/
 # Linux build output
 /IronMeridian
 
+# Windows packaging output (produced via PACKAGING.md)
+/IronMeridian-win64/
+/IronMeridian-win64.zip
+
 # Assets (large, regenerable)
 assets/harbot_3000.zip
 
@@ -45,3 +49,5 @@ __pycache__/
 
 # Vendored libxmp build output
 third_party/libxmp/build/
+# Runtime high score (written by the game)
+assets/highscore.txt

@@ -10,8 +10,6 @@ struct PlayerInput
     bool fireSecondary = false;
     bool jump = false;
     bool dash = false;
-    bool shield = false;
-    int weaponSelect = 0; // 0 none, 1-3
     bool pause = false;
     bool hoover = false;  // held state: true while middle mouse is down
 };

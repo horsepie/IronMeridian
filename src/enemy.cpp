@@ -5,13 +5,17 @@
 #include <cmath>
 
 #include "pixel.h"
+#include "decorations.h"
 
 
 static bool PixelsSolidForEnemy(PixelTerrain& terrain, const SDL_FRect& bounds)
 {
-    // Ignores settled debris. Enemies walk through rubble the same way the
-    // player does, so they don't get stuck in the terrain they helped create.
-    return terrain.RectSolidNonLoose(bounds.x + 2.0f, bounds.y + 2.0f, bounds.w - 4.0f, bounds.h - 4.0f);
+    // Settled debris and solid props both count as ground.
+    if (PropSolidAt(bounds.x + 2.0f, bounds.y + 2.0f, bounds.w - 4.0f, bounds.h - 4.0f))
+    {
+        return true;
+    }
+    return terrain.RectSolid(bounds.x + 2.0f, bounds.y + 2.0f, bounds.w - 4.0f, bounds.h - 4.0f);
 }
 
 bool Enemy::OverlapsSolid(PixelTerrain& terrain) const
@@ -77,9 +81,9 @@ Enemy::Enemy(EnemyType type, float x, float y)
             break;
         case EnemyType::Boss:
             size_ = {64.0f, 64.0f};
-            health_ = maxHealth_ = 400;
-            speed_ = 30.0f;
-            fireRate_ = 1.0f;
+            health_ = maxHealth_ = 250;
+            speed_ = 60.0f;
+            fireRate_ = 0.5f;
             break;
     }
     hoverY_ = position_.y;
@@ -89,7 +93,9 @@ Enemy::Enemy(EnemyType type, float x, float y)
 Enemy::~Enemy()
 {
 #ifdef HAVE_SDL_IMAGE
-    if (texture_ != nullptr) { SDL_DestroyTexture(texture_); texture_ = nullptr; }
+    if (texture_ != nullptr && !sharedTex_) { SDL_DestroyTexture(texture_); texture_ = nullptr; }
+    if (whiteTex_ != nullptr) { SDL_DestroyTexture(whiteTex_); whiteTex_ = nullptr; }
+    if (hueTex_ != nullptr) { SDL_DestroyTexture(hueTex_); hueTex_ = nullptr; }
 #endif
 }
 
@@ -113,9 +119,69 @@ void Enemy::Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain
 
     fireCooldown_ -= deltaTime;
 
-    // Turrets are stationary, but only fire with clear line of sight.
+    // Turrets are stationary horizontally, but still obey gravity so one
+    // spawned in the air falls to the ground instead of floating.
     if (type_ == EnemyType::Turret)
     {
+        velocity_.x = 0.0f;
+        velocity_.y += 900.0f * deltaTime;
+        if (velocity_.y > 500.0f) velocity_.y = 500.0f;
+        position_.y += velocity_.y * deltaTime;
+        if (PixelsSolidForEnemy(terrain, GetBounds()))
+        {
+            if (velocity_.y > 0.0f) grounded_ = true;
+            position_.y -= velocity_.y * deltaTime;
+            velocity_.y = 0.0f;
+        }
+        else
+        {
+            grounded_ = false;
+        }
+
+        if (dist < aggroRange_ && fireCooldown_ <= 0.0f && HasLineOfSight(terrain, playerPos))
+        {
+            FireAt(playerPos, pool);
+            fireCooldown_ = fireRate_;
+        }
+        return;
+    }
+
+    // Boss: a flying mech. Hovers toward the player (both axes), no gravity.
+    if (type_ == EnemyType::Boss)
+    {
+        float fdx = dx;
+        float fdy = dy;
+        const float flen = std::sqrt(fdx * fdx + fdy * fdy);
+        if (flen > 1.0f) { fdx /= flen; fdy /= flen; }
+        velocity_.x = fdx * speed_;
+        velocity_.y = fdy * speed_ * 0.6f;
+
+        const Vec2 eff = GetEffectiveVelocity();
+        const float levelW = static_cast<float>(terrain.GetPixelWidth());
+        const float levelH = static_cast<float>(terrain.GetPixelHeight());
+
+        position_.x += eff.x * deltaTime;
+        if (PixelsSolidForEnemy(terrain, GetBounds()))
+        {
+            position_.x -= eff.x * deltaTime;
+            velocity_.x = 0.0f;
+        }
+        position_.y += eff.y * deltaTime;
+        if (PixelsSolidForEnemy(terrain, GetBounds()))
+        {
+            position_.y -= eff.y * deltaTime;
+            velocity_.y = 0.0f;
+        }
+        position_.x = std::max(0.0f, std::min(position_.x, levelW - size_.x));
+        position_.y = std::max(0.0f, std::min(position_.y, levelH - size_.y));
+
+        frameTimer_ += deltaTime;
+        if (frameTimer_ > 0.10f)
+        {
+            frameTimer_ = 0.0f;
+            frame_ = (frame_ + 1) % frameCount_;
+        }
+
         if (dist < aggroRange_ && fireCooldown_ <= 0.0f && HasLineOfSight(terrain, playerPos))
         {
             FireAt(playerPos, pool);
@@ -133,6 +199,29 @@ void Enemy::Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain
     else
     {
         velocity_.x = 0.0f;
+    }
+
+    // Boss: periodically charge (rush) toward the player to close distance and
+    // mix up the fight instead of standing still as a bullet sponge.
+    if (type_ == EnemyType::Boss)
+    {
+        if (!bossPhase2_ && health_ * 2 < maxHealth_)
+        {
+            bossPhase2_ = true;
+            fireRate_ = 0.28f;   // enraged: faster attacks
+        }
+        if (chargeCooldown_ > 0.0f) chargeCooldown_ -= deltaTime;
+        if (chargeTimer_ > 0.0f) chargeTimer_ -= deltaTime;
+        if (chargeTimer_ <= 0.0f && chargeCooldown_ <= 0.0f &&
+            std::fabs(dx) < 420.0f && std::fabs(dx) > 40.0f)
+        {
+            chargeTimer_ = 0.35f;
+            chargeCooldown_ = 2.6f;
+        }
+        if (chargeTimer_ > 0.0f)
+        {
+            velocity_.x = (dx > 0.0f ? 1.0f : -1.0f) * speed_ * 4.0f;
+        }
     }
 
     // Gravity applies to every ground unit.
@@ -193,27 +282,24 @@ void Enemy::Update(float deltaTime, const Vec2& playerPos, PixelTerrain& terrain
     if (velocity_.x > 0.0f) row_ = 1;
     else if (velocity_.x < 0.0f) row_ = 0;
 
-    if (std::fabs(velocity_.x) > 10.0f)
+    // Animation loops at all times (it is the propulsion cycle).
+    frameTimer_ += deltaTime;
+    if (frameTimer_ > 0.10f)
     {
-        frameTimer_ += deltaTime;
-        if (frameTimer_ > 0.10f)
-        {
-            frameTimer_ = 0.0f;
-            frame_ = (frame_ + 1) % frameCount_;
-        }
-    }
-    else
-    {
-        frame_ = 0;
         frameTimer_ = 0.0f;
+        frame_ = (frame_ + 1) % frameCount_;
     }
 
-    // Vertical integration + ground collision.
+    // Vertical integration + ground collision. Enemies hover a little above
+    // the surface (they are suspended), so test a bounds shifted down by the
+    // hover height and stop there.
     const Vec2 effVelV = GetEffectiveVelocity();
     position_.y += effVelV.y * deltaTime;
 
     SDL_FRect bounds = GetBounds();
-    if (PixelsSolidForEnemy(terrain, bounds))
+    const float kHover = 14.0f;
+    SDL_FRect hoverBounds{bounds.x, bounds.y + kHover, bounds.w, bounds.h};
+    if (PixelsSolidForEnemy(terrain, hoverBounds))
     {
         if (effVelV.y > 0.0f) grounded_ = true;
         position_.y -= effVelV.y * deltaTime;
@@ -247,31 +333,63 @@ bool Enemy::LoadTexture(SDL_Renderer* renderer, const std::string& path)
     float w=0,h=0; SDL_GetTextureSize(texture_, &w, &h);
     if (w>0 && h>0)
     {
-        // Side-on sheet: 8 columns (walk frames) x 2 rows (dir2 right, dir6 left).
-        // Guard against degenerate sheets that would produce zero-size frames.
-        int fw = static_cast<int>(w) / frameCount_;
-        int ch = static_cast<int>(h) / 2;
-        if (fw < 1) fw = 1;
-        if (ch < 1) ch = 1;
-        frameWidth_ = fw;
-        cellH_ = ch;
-        // Set render size from texture frame so enemies appear at their
-        // intended 48px size (matching pre-refactor behavior).
-        size_.x = static_cast<float>(frameWidth_);
-        size_.y = static_cast<float>(cellH_);
-
-        // Repack into a half-display-size sheet (2 rows), integer frame sizes.
-        const int halfW = std::max(1, static_cast<int>(size_.x * 0.5f));
-        const int halfH = std::max(1, static_cast<int>(size_.y * 0.5f));
-        SDL_Texture* half = MakeHalfResSheet(renderer, texture_, frameCount_, 2, halfW, halfH);
-        if (half != texture_)
+        if (singleSprite_)
         {
-            SDL_DestroyTexture(texture_);
-            texture_ = half;
-            SDL_SetTextureScaleMode(texture_, SDL_SCALEMODE_NEAREST);
+            // One static 128px pose, downscaled so each texel is 2px on screen.
+            frameWidth_ = static_cast<int>(w);
+            cellH_ = static_cast<int>(h);
+            float target = (type_ == EnemyType::Boss) ? 48.0f : 40.0f;
+            const float sc = target / static_cast<float>(std::max(frameWidth_, cellH_));
+            size_.x = static_cast<float>(frameWidth_) * sc;
+            size_.y = static_cast<float>(cellH_) * sc;
+            renderScale_ = (type_ == EnemyType::Boss) ? 2.0f : 1.0f;
+
+            // Downscale to half the on-screen size → 2px texels at the same scale.
+            const int hw = std::max(1, static_cast<int>(size_.x * renderScale_ * 0.5f));
+            const int hh = std::max(1, static_cast<int>(size_.y * renderScale_ * 0.5f));
+            SDL_Texture* half = MakeHalfResSheet(renderer, texture_, 1, 1, hw, hh);
+            if (half != texture_)
+            {
+                SDL_DestroyTexture(texture_);
+                texture_ = half;
+                SDL_SetTextureScaleMode(texture_, SDL_SCALEMODE_NEAREST);
+            }
+            frameWidth_ = hw;
+            cellH_ = hh;
         }
-        frameWidth_ = halfW;
-        cellH_ = halfH;
+        else
+        {
+            // Side-on sheet: 8 columns (walk frames) x 2 rows (dir2 right, dir6 left).
+            int fw = static_cast<int>(w) / frameCount_;
+            int ch = static_cast<int>(h) / 2;
+            if (fw < 1) fw = 1;
+            if (ch < 1) ch = 1;
+            frameWidth_ = fw;
+            cellH_ = ch;
+            size_.x = static_cast<float>(fw);
+            size_.y = static_cast<float>(ch);
+            renderScale_ = (type_ == EnemyType::Boss) ? 2.0f : 1.0f;
+
+            if (type_ != EnemyType::Boss)
+            {
+                // Repack into a half-display-size sheet: 2px texels at 1x size.
+                const int halfW = std::max(1, static_cast<int>(size_.x * 0.5f));
+                const int halfH = std::max(1, static_cast<int>(size_.y * 0.5f));
+                SDL_Texture* half = MakeHalfResSheet(renderer, texture_, frameCount_, 2, halfW, halfH);
+                if (half != texture_)
+                {
+                    SDL_DestroyTexture(texture_);
+                    texture_ = half;
+                    SDL_SetTextureScaleMode(texture_, SDL_SCALEMODE_NEAREST);
+                }
+                frameWidth_ = halfW;
+                cellH_ = halfH;
+            }
+        }
+
+        // White silhouette for the one-frame damage flash.
+        if (whiteTex_ != nullptr) { SDL_DestroyTexture(whiteTex_); whiteTex_ = nullptr; }
+        whiteTex_ = MakeWhiteSilhouette(renderer, texture_);
     }
     else
     {
@@ -281,6 +399,39 @@ bool Enemy::LoadTexture(SDL_Renderer* renderer, const std::string& path)
     return true;
 #else
     (void)renderer;(void)path; return false;
+#endif
+}
+
+void Enemy::SetHueShift(SDL_Renderer* renderer, float hueOffset, float valueScale)
+{
+#ifdef HAVE_SDL_IMAGE
+    if (texture_ == nullptr) return;
+    if (hueTex_ != nullptr) { SDL_DestroyTexture(hueTex_); hueTex_ = nullptr; }
+    hueTex_ = MakeHueShifted(renderer, texture_, hueOffset, valueScale);
+#else
+    (void)renderer; (void)hueOffset; (void)valueScale;
+#endif
+}
+
+void Enemy::SetAnimation(SDL_Renderer* renderer, SDL_Texture* sheet, int frameCount,
+                         int frameW, int frameH, float targetW, float targetH)
+{
+#ifdef HAVE_SDL_IMAGE
+    if (sheet == nullptr) return;
+    texture_ = sheet;
+    sharedTex_ = true;
+    singleSprite_ = false;
+    singleRow_ = true;
+    frameCount_ = frameCount > 0 ? frameCount : 1;
+    frameWidth_ = frameW;
+    cellH_ = frameH;
+    size_.x = targetW > 0.0f ? targetW : static_cast<float>(frameW) * 2.0f;
+    size_.y = targetH > 0.0f ? targetH : static_cast<float>(frameH) * 2.0f;
+    renderScale_ = 1.0f;
+    if (whiteTex_ != nullptr) { SDL_DestroyTexture(whiteTex_); whiteTex_ = nullptr; }
+    whiteTex_ = MakeWhiteSilhouette(renderer, texture_);
+#else
+    (void)renderer; (void)sheet; (void)frameCount; (void)frameW; (void)frameH; (void)targetW; (void)targetH;
 #endif
 }
 
@@ -294,6 +445,7 @@ void Enemy::FireAt(const Vec2& target, ProjectilePool& pool)
     if (len <= 0.0f) return;
     dx /= len;
     dy /= len;
+    fired_ = true;
 
     float speed = 260.0f;
     int dmg = 10;
@@ -303,6 +455,34 @@ void Enemy::FireAt(const Vec2& target, ProjectilePool& pool)
     // Spawn the projectile just outside the collider so it never starts
     // inside terrain (which would carve a hole and drop debris on us).
     const float muzzle = std::max(size_.x, size_.y) * 0.5f + 4.0f;
+
+    if (type_ == EnemyType::Boss)
+    {
+        // Boss fires a 3-round spread so it pressures the player instead of
+        // being a slow single-shot sponge.
+        const float base = std::atan2(dy, dx);
+        const float offsets[3] = {-0.20f, 0.0f, 0.20f};
+        for (float off : offsets)
+        {
+            const float a = base + off;
+            pool.Acquire(cx + std::cos(a) * muzzle, cy + std::sin(a) * muzzle,
+                         std::cos(a) * speed, std::sin(a) * speed, dmg, false,
+                         ProjectileType::Bullet);
+        }
+        // Phase 2: enraged radial burst in addition to the aimed spread.
+        if (bossPhase2_)
+        {
+            for (int k = 0; k < 8; ++k)
+            {
+                const float a = k * 0.785398f;
+                pool.Acquire(cx + std::cos(a) * muzzle, cy + std::sin(a) * muzzle,
+                             std::cos(a) * speed, std::sin(a) * speed, dmg, false,
+                             ProjectileType::Bullet);
+            }
+        }
+        return;
+    }
+
     pool.Acquire(cx + dx * muzzle, cy + dy * muzzle,
                  dx * speed, dy * speed, dmg, false, ProjectileType::Bullet);
 }
@@ -321,48 +501,46 @@ SDL_FRect Enemy::ClampSourceRect(float sx, float sy, float sw, float sh, float t
 
 void Enemy::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
 {
-    SDL_FRect rect{Snap2(position_.x - cameraX), Snap2(position_.y - cameraY),
-                   EvenSize(size_.x), EvenSize(size_.y)};
+    const float rw = EvenSize(size_.x) * renderScale_;
+    const float rh = EvenSize(size_.y) * renderScale_;
+    SDL_FRect rect{Snap2(position_.x - cameraX - (rw - size_.x) * 0.5f),
+                   Snap2(position_.y - cameraY + size_.y - rh),
+                   rw, rh};
 
 #ifdef HAVE_SDL_IMAGE
     if (texture_ != nullptr)
     {
         float tw = 0.0f, th = 0.0f;
         SDL_GetTextureSize(texture_, &tw, &th);
+        const int srcRow = (singleSprite_ || singleRow_) ? 0 : row_;
         SDL_FRect src = ClampSourceRect(
             static_cast<float>(frame_ * frameWidth_),
-            static_cast<float>(row_ * cellH_),
+            static_cast<float>(srcRow * cellH_),
             static_cast<float>(frameWidth_),
             static_cast<float>(cellH_),
             tw, th);
 
-        // Single red flash on damage. No alternation parity — the enemy is
-        // tinted red for the full flash duration, then returns to normal.
-        // Restore the mod after drawing so it does not leak into the boss
-        // glow or the health bar that follow.
-        const bool redFlash = damageFlash_ > 0.0f;
-        if (redFlash)
+        SDL_Texture* drawTex = (hueTex_ != nullptr) ? hueTex_ : texture_;
+        SDL_FlipMode flip = SDL_FLIP_NONE;
+        if (singleSprite_ || singleRow_)
         {
-            SDL_SetTextureColorMod(texture_, 255, 80, 80);
+            // Flip to face travel direction.
+            if (velocity_.x < -1.0f) flip = SDL_FLIP_HORIZONTAL;
         }
         // Honour alpha so transparent margins don't paint over the terrain.
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_RenderTexture(renderer, texture_, &src, &rect);
+        SDL_RenderTextureRotated(renderer, drawTex, &src, &rect, 0.0f, nullptr, flip);
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-        if (redFlash)
-        {
-            SDL_SetTextureColorMod(texture_, 255, 255, 255);
-        }
     }
     else
 #endif
     {
-        // Fallback: solid colored rect. Override with a single red flash on
+        // Fallback: solid colored rect. Override with a single white flash on
         // damage so the feedback is visible without a texture.
-        const bool redFlash = damageFlash_ > 0.0f;
-        if (redFlash)
+        const bool whiteFlash = damageFlash_ > 0.0f;
+        if (whiteFlash)
         {
-            SDL_SetRenderDrawColor(renderer, 255, 60, 60, 255);
+            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
         }
         else
         {
@@ -378,26 +556,87 @@ void Enemy::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
         SDL_RenderFillRect(renderer, &rect);
     }
 
-    // Boss: pulsing outer glow to make it visually distinct.
+    // Boss: flames licking up over the sprite itself, with smoke rising above.
     if (type_ == EnemyType::Boss)
     {
-        Uint64 ticks = SDL_GetTicks();
-        float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ticks) * 0.005f);
-        int glow = static_cast<int>(6.0f + 4.0f * pulse);
+        const float t = static_cast<float>(SDL_GetTicks()) / 1000.0f;
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+        auto flameColumn = [&](float fx, float baseY, float seed) {
+            const float h = 10.0f + 6.0f * std::sin(t * 9.0f + seed)
+                              + 3.0f * std::sin(t * 17.0f + seed * 1.7f);
+            for (float fy = 0.0f; fy < h; fy += 2.0f)
+            {
+                const unsigned int n = static_cast<unsigned int>(fx * 7 + fy * 13 + seed * 100);
+                if ((n % 7) == 0) continue;
+                const float fr = h > 0.0f ? fy / h : 0.0f;
+                Uint8 cr, cg, cb;
+                if (fr < 0.4f) { cr = 232; cg = 38; cb = 42; }
+                else if (fr < 0.75f) { cr = 255; cg = 122; cb = 0; }
+                else { cr = 255; cg = 210; cb = 63; }
+                SDL_SetRenderDrawColor(renderer, cr, cg, cb, 200);
+                SDL_FRect cell{Snap2(fx), Snap2(baseY - fy), 2.0f, 2.0f};
+                SDL_RenderFillRect(renderer, &cell);
+            }
+        };
+        // Flames rise from the boss's feet, over the lower body of the sprite.
+        for (float fx = rect.x + 2.0f; fx < rect.x + rect.w - 2.0f; fx += 4.0f)
+        {
+            flameColumn(fx, rect.y + rect.h, fx * 0.3f);
+        }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer, 200, 60, 220, static_cast<Uint8>(80 + 80 * pulse));
-        SDL_FRect glowRect{rect.x - glow, rect.y - glow, rect.w + glow * 2, rect.h + glow * 2};
-        SDL_RenderFillRect(renderer, &glowRect);
+        // Smoke drifting up from the head.
+        for (int s = 0; s < 5; ++s)
+        {
+            const float rise = 6.0f + s * 7.0f + 3.0f * std::sin(t * 2.5f + s);
+            const unsigned int sn = static_cast<unsigned int>(s * 53 + 11);
+            const float px = rect.x + rect.w * (0.2f + 0.15f * s) + (sn % 5) - 2;
+            const Uint8 g = static_cast<Uint8>(45 + (sn % 25));
+            SDL_SetRenderDrawColor(renderer, g, g, g + 6, 110);
+            SDL_FRect puff{Snap2(px), Snap2(rect.y - rise), 4.0f, 4.0f};
+            SDL_RenderFillRect(renderer, &puff);
+        }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     }
+}
 
-    // Health bar
-    float ratio = static_cast<float>(health_) / static_cast<float>(maxHealth_);
-    float barH = (type_ == EnemyType::Boss) ? 7.0f : 4.0f;
-    float barY = rect.y - (type_ == EnemyType::Boss ? 10.0f : 6.0f);
+void Enemy::RenderFlash(SDL_Renderer* renderer, float cameraX, float cameraY) const
+{
+#ifdef HAVE_SDL_IMAGE
+    if (whiteTex_ == nullptr) return;
+    const float rw = EvenSize(size_.x) * renderScale_;
+    const float rh = EvenSize(size_.y) * renderScale_;
+    const SDL_FRect rect{Snap2(position_.x - cameraX - (rw - size_.x) * 0.5f),
+                         Snap2(position_.y - cameraY + size_.y - rh), rw, rh};
+    const SDL_FRect src{static_cast<float>(frame_ * frameWidth_), 0.0f,
+                        static_cast<float>(frameWidth_), static_cast<float>(cellH_)};
+    const SDL_FlipMode flip = ((singleSprite_ || singleRow_) && velocity_.x < -1.0f) ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_RenderTextureRotated(renderer, whiteTex_, &src, &rect, 0.0f, nullptr, flip);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+#else
+    (void)renderer; (void)cameraX; (void)cameraY;
+#endif
+}
+
+void Enemy::RenderHealthBar(SDL_Renderer* renderer, float cameraX, float cameraY) const
+{
+    if (!active_) return;
+
+    const SDL_FRect rect{Snap2(position_.x - cameraX), Snap2(position_.y - cameraY),
+                         EvenSize(size_.x), EvenSize(size_.y)};
+    const float ratio = GetHealthRatio();
+    const float barH = (type_ == EnemyType::Boss) ? 7.0f : 4.0f;
+    const float barY = rect.y - (type_ == EnemyType::Boss ? 10.0f : 6.0f);
+
+    // 1px dark border around the trough so the bar reads over any background.
+    SDL_FRect border{rect.x - 1.0f, barY - 1.0f, rect.w + 2.0f, barH + 2.0f};
+    SDL_SetRenderDrawColor(renderer, 10, 12, 18, 255);
+    SDL_RenderFillRect(renderer, &border);
+
     SDL_FRect bg{rect.x, barY, rect.w, barH};
     SDL_SetRenderDrawColor(renderer, 40, 40, 40, 255);
     SDL_RenderFillRect(renderer, &bg);
+
     SDL_FRect fg{rect.x, barY, rect.w * ratio, barH};
     SDL_SetRenderDrawColor(renderer, (type_ == EnemyType::Boss) ? 200 : 220,
                            (type_ == EnemyType::Boss) ? 60 : 60,

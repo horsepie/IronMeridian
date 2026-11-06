@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "font.h"
 
 #include <SDL3/SDL.h>
 
@@ -7,15 +8,14 @@
 #include <sstream>
 
 Editor::Editor(TileMap& tileMap, PixelTerrain& terrain)
-    : tileMap_(tileMap), terrain_(terrain), renderer_(nullptr), font_(nullptr),
+    : tileMap_(tileMap), terrain_(terrain), renderer_(nullptr),
       winW_(640), winH_(360)
 {
 }
 
-void Editor::SetRenderContext(SDL_Renderer* renderer, TTF_Font* font)
+void Editor::SetRenderContext(SDL_Renderer* renderer)
 {
     renderer_ = renderer;
-    font_ = font;
 }
 
 void Editor::SetWindowSize(int w, int h)
@@ -792,17 +792,5 @@ void Editor::RenderSidebar()
 
 void Editor::RenderText(float x, float y, const char* text, SDL_Color color)
 {
-#ifdef HAVE_SDL_TTF
-    if (!font_) return;
-    SDL_Surface* surface = TTF_RenderText_Blended(font_, text, 0, color);
-    if (!surface) return;
-    SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer_, surface);
-    if (!texture) { SDL_DestroySurface(surface); return; }
-    SDL_FRect dst{x, y, static_cast<float>(surface->w), static_cast<float>(surface->h)};
-    SDL_RenderTexture(renderer_, texture, nullptr, &dst);
-    SDL_DestroyTexture(texture);
-    SDL_DestroySurface(surface);
-#else
-    (void)x; (void)y; (void)text; (void)color;
-#endif
+    Font::Draw(renderer_, x, y, text, color, 1);
 }

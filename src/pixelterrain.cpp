@@ -1,6 +1,7 @@
 #include "pixelterrain.h"
 
 #include "tilemap.h"
+#include "pixel.h"
 
 #include <SDL3/SDL.h>
 #include <cmath>
@@ -20,23 +21,7 @@ void PixelTerrain::Shutdown()
     }
 }
 
-static unsigned int HashCoords(int x, int y)
-{
-    unsigned int h = static_cast<unsigned int>(x) * 73856093u
-                   ^ static_cast<unsigned int>(y) * 19349663u;
-    h ^= h >> 13;
-    h *= 0x85ebca6bu;
-    h ^= h >> 16;
-    return h;
-}
-
-// Wang edge colours: one bit per edge, derived from the edge's own
-// coordinates so the two tiles sharing an edge always agree. Horizontal and
-// vertical edges use swapped coordinates to decorrelate them.
-static int EdgeColorH(int x, int y) { return static_cast<int>(HashCoords(x, y) & 1u); }
-static int EdgeColorV(int x, int y) { return static_cast<int>(HashCoords(y, x) & 1u); }
-
-bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* renderer, int scale, bool doCollapse)
+bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* renderer, int scale, bool doCollapse, int theme)
 {
     dirtyFull_ = true;
     hasDirty_ = false;
@@ -51,6 +36,7 @@ bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* rendere
     color_.assign(static_cast<std::size_t>(width_) * height_, 0);
 
     const SDL_PixelFormatDetails* fmt = SDL_GetPixelFormatDetails(SDL_PIXELFORMAT_ARGB8888);
+    const Theme& th = GetTheme(theme);
 
     for (int ty = 0; ty < tileMap.GetHeight(); ++ty)
     {
@@ -86,13 +72,13 @@ bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* rendere
 
             // True 2-edge Wang: every edge has a colour (0/1) derived from the
             // edge's own coordinates, so the two tiles sharing an edge always
-            // agree. Tile index = top + 2*right + 4*bottom + 8*left (0..15).
-            const int topC    = EdgeColorH(tx, ty);
-            const int bottomC = EdgeColorH(tx, ty + 1);
-            const int leftC   = EdgeColorV(tx, ty);
-            const int rightC  = EdgeColorV(tx, ty + 1);
-            const int wangIdx = topC + 2 * rightC + 4 * bottomC + 8 * leftC;
-            (void)wangIdx;  // the four colours fully determine the tile
+            // agree. Horizontal edges are identified by (boundary row, column);
+            // vertical edges by (boundary column, row).
+            const int topC    = EdgeColorH(tx, ty);       // top edge, boundary row ty
+            const int bottomC = EdgeColorH(tx, ty + 1);   // bottom edge, boundary row ty+1
+            const int leftC   = EdgeColorV(tx, ty);        // left edge, boundary col tx
+            const int rightC  = EdgeColorV(tx + 1, ty);    // right edge, boundary col tx+1
+            (void)topC; (void)bottomC; (void)leftC; (void)rightC;
 
             // Exposed edges (neighbour empty) get a dark outline + bevel.
             const bool openTop    = !tileMap.IsSolid(tx, ty - 1);
@@ -100,7 +86,8 @@ bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* rendere
             const bool openLeft   = !tileMap.IsSolid(tx - 1, ty);
             const bool openRight  = !tileMap.IsSolid(tx + 1, ty);
 
-            // Base colours per tile type (crisp, survive scale=2).
+            // Base colours per tile type (crisp, survive scale=2). Darker
+            // grassy-green metal across the indestructible family.
             Uint8 baseR = 70, baseG = 70, baseB = 80;
             Uint8 shadeR = 50, shadeG = 50, shadeB = 60;
             Uint8 lightR = 90, lightG = 90, lightB = 100;
@@ -109,38 +96,51 @@ bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* rendere
 
             switch (type)
             {
-                case 1: // solid indestructible (#) - dark grassy-green alloy
-                    baseR = 30; baseG = 48; baseB = 30;
-                    shadeR = 20; shadeG = 34; shadeB = 20;
-                    lightR = 48; lightG = 70; lightB = 44;
-                    lineR = 10; lineG = 16; lineB = 10;
-                    rivetR = 74; rivetG = 98; rivetB = 66;
+                case 1: // solid indestructible (#) - dark alloy (theme shade)
+                    baseR = th.plateShade[0]; baseG = th.plateShade[1]; baseB = th.plateShade[2];
+                    shadeR = static_cast<Uint8>(th.plateShade[0] * 3 / 4);
+                    shadeG = static_cast<Uint8>(th.plateShade[1] * 3 / 4);
+                    shadeB = static_cast<Uint8>(th.plateShade[2] * 3 / 4);
+                    lightR = th.plateBase[0]; lightG = th.plateBase[1]; lightB = th.plateBase[2];
+                    lineR = th.plateLine[0]; lineG = th.plateLine[1]; lineB = th.plateLine[2];
+                    rivetR = th.plateRivet[0]; rivetG = th.plateRivet[1]; rivetB = th.plateRivet[2];
                     break;
                 case 2: // destructible (D) - futuristic carbon with energy cracks
-                    baseR = 36; baseG = 40; baseB = 52;
-                    shadeR = 22; shadeG = 24; shadeB = 32;
-                    lightR = 60; lightG = 70; lightB = 90;
-                    lineR = 12; lineG = 12; lineB = 18;
-                    rivetR = 80; rivetG = 90; rivetB = 110;
+                    baseR = 30; baseG = 34; baseB = 44;
+                    shadeR = 18; shadeG = 20; shadeB = 28;
+                    lightR = 48; lightG = 56; lightB = 72;
+                    lineR = 10; lineG = 10; lineB = 16;
+                    rivetR = 64; rivetG = 72; rivetB = 90;
                     break;
-                case 3: // reinforced (R) - lighter green alloy
-                    baseR = 56; baseG = 84; baseB = 50;
-                    shadeR = 40; shadeG = 62; shadeB = 36;
-                    lightR = 80; lightG = 110; lightB = 68;
-                    lineR = 16; lineG = 24; lineB = 14;
-                    rivetR = 110; rivetG = 140; rivetB = 96;
+                case 3: // reinforced (R) - lighter alloy (theme light)
+                    baseR = th.plateLight[0]; baseG = th.plateLight[1]; baseB = th.plateLight[2];
+                    shadeR = th.plateBase[0]; shadeG = th.plateBase[1]; shadeB = th.plateBase[2];
+                    lightR = static_cast<Uint8>(std::min(255, th.plateLight[0] + 20));
+                    lightG = static_cast<Uint8>(std::min(255, th.plateLight[1] + 20));
+                    lightB = static_cast<Uint8>(std::min(255, th.plateLight[2] + 20));
+                    lineR = th.plateLine[0]; lineG = th.plateLine[1]; lineB = th.plateLine[2];
+                    rivetR = th.plateRivet[0]; rivetG = th.plateRivet[1]; rivetB = th.plateRivet[2];
                     break;
-                case 4: // indestructible (X) - grassy green metal (main type)
-                    baseR = 40; baseG = 60; baseB = 36;
-                    shadeR = 28; shadeG = 44; shadeB = 26;
-                    lightR = 60; lightG = 86; lightB = 52;
-                    lineR = 14; lineG = 20; lineB = 12;
-                    rivetR = 96; rivetG = 124; rivetB = 84;
+                case 4: // indestructible (X) - main plate (theme base)
+                default:
+                    baseR = th.plateBase[0]; baseG = th.plateBase[1]; baseB = th.plateBase[2];
+                    shadeR = th.plateShade[0]; shadeG = th.plateShade[1]; shadeB = th.plateShade[2];
+                    lightR = th.plateLight[0]; lightG = th.plateLight[1]; lightB = th.plateLight[2];
+                    lineR = th.plateLine[0]; lineG = th.plateLine[1]; lineB = th.plateLine[2];
+                    rivetR = th.plateRivet[0]; rivetG = th.plateRivet[1]; rivetB = th.plateRivet[2];
                     break;
             }
 
             const int tileW = endX - startX;
             const int tileH = endY - startY;
+
+            // Deterministic per-tile panel layout: 0=single, 1=vertical split,
+            // 2=horizontal split, 3=2x2 grid. Biased by theme so each stage
+            // arranges its plates differently, and staggered by tile hash.
+            const unsigned int tv = HashCoords(tx, ty);
+            const int layout = static_cast<int>(((tv >> 5) + static_cast<unsigned int>(theme) * 2u) & 3u);
+            const bool splitX = (layout == 1 || layout == 3);  // vertical divider
+            const bool splitY = (layout == 2 || layout == 3);  // horizontal divider
 
             for (int py = startY; py < endY && py < height_; ++py)
             {
@@ -163,58 +163,80 @@ bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* rendere
 
                     const int lx = px - startX;
                     const int ly = py - startY;
-                    const bool onEdge = (ly == 0 || ly == tileH - 1 || lx == 0 || lx == tileW - 1);
-                    const bool innerCorner =
-                        (lx == 2 || lx == tileW - 3) && (ly == 2 || ly == tileH - 3);
 
-                    // Top edge strip.
-                    if (ly == 0)
+                    // Sub-panel seam (internal to this tile): 1px shade, drawn
+                    // once. Positions come from the per-tile layout.
+                    const bool halfX = (lx == tileW / 2);
+                    const bool halfY = (ly == tileH / 2);
+                    if ((splitX && halfX) || (splitY && halfY))
                     {
-                        if (openTop || topC == 0) { r = lineR; g = lineG; b = lineB; }
-                        else { r = lightR; g = lightG; b = lightB; if (lx % 4 == 0) { r = rivetR; g = rivetG; b = rivetB; } }
+                        r = shadeR; g = shadeG; b = shadeB;
                     }
-                    else if (ly == 1 && openTop) { r = lightR; g = lightG; b = lightB; }
 
-                    // Bottom edge strip.
-                    if (ly == tileH - 1)
+                    // Edge strips. A seam between two solid tiles is drawn by ONE
+                    // tile only: horizontal seams on the upper tile's bottom edge,
+                    // vertical seams on the left tile's right edge. Exposed edges
+                    // always draw a 1px dark outline. This kills double outlines.
+                    if (ly == 0)  // top edge
                     {
-                        if (openBottom || bottomC == 0) { r = lineR; g = lineG; b = lineB; }
-                        else { r = lightR; g = lightG; b = lightB; if (lx % 4 == 0) { r = rivetR; g = rivetG; b = rivetB; } }
+                        if (openTop) { r = lineR; g = lineG; b = lineB; }
+                        // solid above: lower tile owns this seam -> leave base/shade
                     }
-                    else if (ly == tileH - 2 && openBottom) { r = shadeR; g = shadeG; b = shadeB; }
-
-                    // Left edge strip.
-                    if (lx == 0)
+                    else if (ly == tileH - 1)  // bottom edge
                     {
-                        if (openLeft || leftC == 0) { r = lineR; g = lineG; b = lineB; }
-                        else { r = lightR; g = lightG; b = lightB; if (ly % 4 == 0) { r = rivetR; g = rivetG; b = rivetB; } }
+                        if (openBottom) { r = lineR; g = lineG; b = lineB; }
+                        else { r = shadeR; g = shadeG; b = shadeB; if (lx % 4 == 0) { r = rivetR; g = rivetG; b = rivetB; } }
                     }
-                    else if (lx == 1 && openLeft) { r = lightR; g = lightG; b = lightB; }
 
-                    // Right edge strip.
-                    if (lx == tileW - 1)
+                    if (lx == 0)  // left edge
                     {
-                        if (openRight || rightC == 0) { r = lineR; g = lineG; b = lineB; }
-                        else { r = lightR; g = lightG; b = lightB; if (ly % 4 == 0) { r = rivetR; g = rivetG; b = rivetB; } }
+                        if (openLeft) { r = lineR; g = lineG; b = lineB; }
+                        // solid left: left tile owns this seam -> leave base/shade
                     }
-                    else if (lx == tileW - 2 && openRight) { r = shadeR; g = shadeG; b = shadeB; }
-
-                    // Interior plate: staggered mid-seam + inner corner rivets.
-                    if (!onEdge)
+                    else if (lx == tileW - 1)  // right edge
                     {
-                        if ((tx + ty) & 1)
+                        if (openRight) { r = lineR; g = lineG; b = lineB; }
+                        else { r = shadeR; g = shadeG; b = shadeB; if (ly % 4 == 0) { r = rivetR; g = rivetG; b = rivetB; } }
+                    }
+
+                    // Exposed-edge bevel (just inside the outline).
+                    if (ly == 1 && openTop) { r = lightR; g = lightG; b = lightB; }
+                    if (ly == tileH - 2 && openBottom) { r = shadeR; g = shadeG; b = shadeB; }
+                    if (lx == 1 && openLeft) { r = lightR; g = lightG; b = lightB; }
+                    if (lx == tileW - 2 && openRight) { r = shadeR; g = shadeG; b = shadeB; }
+
+                    // Corner rivets (skip the outline pixels themselves).
+                    const bool onOutline = (lx == 0 || lx == tileW - 1) || (ly == 0 || ly == tileH - 1);
+                    const bool corner = (lx <= 1 || lx >= tileW - 2) && (ly <= 1 || ly >= tileH - 2);
+                    if (corner && !onOutline) { r = rivetR; g = rivetG; b = rivetB; }
+
+                    // Per-theme surface detail on a hash subset of tiles, so each
+                    // stage's plates read differently (vents / seams / chevrons /
+                    // grates / rivet bands).
+                    if (!onOutline && type != 2 && ((tv >> 11) % 3u) == 0u)
+                    {
+                        switch (theme)
                         {
-                            if (lx == tileW / 2) { r = shadeR; g = shadeG; b = shadeB; }
+                            case 1:  // blue: vent slats
+                                if (ly % 4 == 0) { r = lineR; g = lineG; b = lineB; }
+                                break;
+                            case 2:  // purple: bright seam cross
+                                if (lx == tileW / 2 || ly == tileH / 2) { r = lightR; g = lightG; b = lightB; }
+                                break;
+                            case 3:  // rust: hazard chevrons
+                                if (((lx + ly) & 7) < 2) { r = lineR; g = lineG; b = lineB; }
+                                break;
+                            case 4:  // teal: grate dots
+                                if ((lx & 3) == 2 && (ly & 3) == 2) { r = rivetR; g = rivetG; b = rivetB; }
+                                break;
+                            default: // green: rivet band
+                                if (ly == tileH / 2 && (lx & 1) == 0) { r = rivetR; g = rivetG; b = rivetB; }
+                                break;
                         }
-                        else
-                        {
-                            if (ly == tileH / 2) { r = shadeR; g = shadeG; b = shadeB; }
-                        }
-                        if (innerCorner) { r = rivetR; g = rivetG; b = rivetB; }
                     }
 
                     // Carbon destructible: glowing energy cracks (cyan/orange).
-                    if (type == 2 && !onEdge)
+                    if (type == 2 && !onOutline && lx > 1 && ly > 1 && lx < tileW - 2 && ly < tileH - 2)
                     {
                         if ((hv % 37) == 0) { r = 80; g = 220; b = 255; }
                         else if ((hv % 53) == 0) { r = 255; g = 140; b = 40; }
@@ -233,6 +255,7 @@ bool PixelTerrain::InitFromTileMap(const TileMap& tileMap, SDL_Renderer* rendere
     texture_ = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width_, height_);
     if (texture_ == nullptr) return false;
     SDL_SetTextureScaleMode(texture_, SDL_SCALEMODE_NEAREST);
+    SDL_SetTextureBlendMode(texture_, SDL_BLENDMODE_BLEND);
 
     RebuildTexture(renderer);
 

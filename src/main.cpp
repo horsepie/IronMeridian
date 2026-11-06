@@ -20,7 +20,7 @@ int main(int argc, char* argv[])
     }
 
     Game game;
-    if (!game.Initialize("assets/config.txt"))
+    if (!game.Initialize("assets/config.txt", validate))
     {
         return 1;
     }

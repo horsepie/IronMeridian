@@ -25,7 +25,7 @@ public:
     ~PixelTerrain();
     void Shutdown();
 
-    bool InitFromTileMap(const class TileMap& tileMap, SDL_Renderer* renderer, int scale = 2, bool doCollapse = true);
+    bool InitFromTileMap(const class TileMap& tileMap, SDL_Renderer* renderer, int scale = 2, bool doCollapse = true, int theme = 0);
 
     int GetWidth() const { return width_; }
     int GetHeight() const { return height_; }

@@ -23,8 +23,6 @@ enum class PlayerState
     Fall,
     Hover,
     Dash,
-    Shield,
-    Melee,
     Dead
 };
 
@@ -46,12 +44,25 @@ public:
     int GetHealth() const { return health_; }
     int GetMaxHealth() const { return maxHealth_; }
     int GetAmmo() const { return ammo_; }
-    int GetWeapon() const { return weapon_; }
     float GetFuel() const { return fuel_; }
     float GetMaxFuel() const { return maxFuel_; }
-    bool IsShielding() const { return shielding_; }
+    bool IsFuelFlashing() const { return fuelFlash_ > 0.0f; }
     bool IsAlive() const { return health_ > 0; }
     PlayerState GetState() const { return state_; }
+    bool IsDashing() const { return dashTimer_ > 0.0f; }
+    float GetFacing() const { return facingLeft_ ? -1.0f : 1.0f; }
+    int GetFrame() const { return frame_; }
+    // Pure-white damage flash (drawn after lighting so it stays #FFFFFF).
+    bool IsWhiteFlashing() const;
+    void RenderFlash(SDL_Renderer* renderer, float cameraX, float cameraY) const;
+    // Additive blue copy of the sprite at a past world position (dash afterimage).
+    void RenderGhost(SDL_Renderer* renderer, float cameraX, float cameraY,
+                     float worldX, float worldY, int frame, bool facingLeft,
+                     float alpha) const;
+    // True while the jetpack/hover is actively lifting the player.
+    bool IsFlying() const { return state_ == PlayerState::Hover; }
+    // True if the current dash slammed into terrain this frame (consumed once).
+    bool ConsumeDashCollision() { bool b = dashHitWall_; dashHitWall_ = false; return b; }
 
     // Laser sight endpoint (world coords), set by Game each frame via raycast.
     void SetLaserEnd(float x, float y) { laserEndX_ = x; laserEndY_ = y; laserValid_ = true; }
@@ -67,12 +78,15 @@ public:
     void UpdateFall(float deltaTime);
     void UpdateHover(float deltaTime);
     void UpdateDash(float deltaTime);
-    void UpdateShield(float deltaTime);
-    void UpdateMelee(float deltaTime);
     void TakeDamage(int amount);
     void Heal(int amount);
     void AddAmmo(int amount);
     void PowerUpWeapon();
+
+    // Copy health/ammo/fuel/weapon level from another player (used when the
+    // player is respawned at a new stage so progression carries over).
+    void SetStats(int health, int maxHealth, int ammo, float fuel, float maxFuel, int weaponLevel);
+    int GetWeaponLevel() const { return weaponLevel_; }
 
     bool FirePrimary(ProjectilePool& pool, float aimX, float aimY);
     bool FireMissile(ProjectilePool& pool, float aimX, float aimY);
@@ -116,20 +130,19 @@ private:
     float hoverGravity_ = 220.0f;
     float fuel_ = 100.0f;
     float maxFuel_ = 100.0f;
+    float fuelFlash_ = 0.0f;
 
     bool grounded_ = false;
     PlayerState state_ = PlayerState::Idle;
-    bool shielding_ = false;
     // Last non-zero facing direction. Retained while stationary so releasing
     // input does not snap the sprite to face right.
     bool facingLeft_ = false;
     float invuln_ = 0.0f;
     float dashCooldown_ = 0.0f;
     float dashTimer_ = 0.0f;
+    bool dashHitWall_ = false;
     float shootCooldown_ = 0.0f;
-    float punchCooldown_ = 0.0f;
 
-    int weapon_ = 0; // 0 vulcan,1 laser,2 punch
     int weaponLevel_ = 1;
     int ammo_ = 12;
     int maxAmmo_ = 36;
@@ -154,6 +167,7 @@ private:
 
 #ifdef HAVE_SDL_IMAGE
     SDL_Texture* texture_ = nullptr;
+    SDL_Texture* whiteTex_ = nullptr;
     SDL_Texture* armTexture_ = nullptr;
     int armW_ = 48;
     int armH_ = 16;

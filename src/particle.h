@@ -31,6 +31,8 @@ struct Particle
     // Persistent particles (enemy dust) get a very long life so they never
     // expire mid-air; they only deactivate once they land and become resting.
     bool persistent = false;
+    // Visual-only particles never rest or deposit as debris (jet flames, etc.).
+    bool visual = false;
 };
 
 // A short-lived procedural explosion visual (SNES/Mega Drive style): an
@@ -51,7 +53,7 @@ class ParticleSystem
 public:
     static constexpr std::size_t Capacity = 2048;
     void Spawn(float x, float y, float vx, float vy, float life, Uint8 r, Uint8 g, Uint8 b, float size,
-               bool dealsDamage = false, bool persistent = false);
+               bool dealsDamage = false, bool persistent = false, bool visual = false);
     void SpawnExplosion(float x, float y, int count);
     void SpawnExplosionVisual(float x, float y, float maxRadius, bool big);
     void Update(float deltaTime, TileMap& tiles, PixelTerrain& terrain);
@@ -62,6 +64,7 @@ public:
     std::vector<Particle>& GetParticles() { return particles_; }
     const std::vector<Particle>& GetRestingParticles() const { return restingParticles_; }
     void ClearRestingParticles() { restingParticles_.clear(); }
+    const std::vector<Explosion>& GetExplosions() const { return explosions_; }
 
 private:
     std::vector<Particle> particles_;

@@ -461,7 +461,7 @@ void AudioManager::PlayPitch(const std::string& name, float volume, float pitch)
             const double queuedSeconds =
                 static_cast<double>(queued) /
                 (static_cast<double>(sound.spec.freq) * channels * bytesPerSample);
-            if (queuedSeconds > srcSeconds * 2.0)
+            if (queuedSeconds > srcSeconds * 4.0)
             {
                 return;
             }

@@ -1,8 +1,18 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 class TileMap;
+
+// Axis-aligned room rectangle in tile coordinates.
+struct LevelRoom
+{
+    int x = 0;
+    int y = 0;
+    int w = 0;
+    int h = 0;
+};
 
 // Procedural branching level generator. A tiny deterministic xorshift32 PRNG
 // is seeded per run, so the same seed always yields the same layout while a
@@ -20,3 +30,7 @@ private:
 
     uint32_t state_ = 1;
 };
+
+// Rooms carved by the last LevelGenerator::Generate() call (empty for
+// file-loaded levels). Kept at file scope so the generator's size stays fixed.
+const std::vector<LevelRoom>& GetGeneratedRooms();

@@ -54,7 +54,7 @@ static void PickExplodeColor(float heat, float threshold, Uint8& r, Uint8& g, Ui
 }
 
 void ParticleSystem::Spawn(float x, float y, float vx, float vy, float life, Uint8 r, Uint8 g, Uint8 b, float size,
-                           bool dealsDamage, bool persistent)
+                           bool dealsDamage, bool persistent, bool visual)
 {
     // Persistent particles get a long life so they always survive the fall
     // and land as a terrain pixel. 30s of falling at gravity 200 px/s² covers
@@ -67,6 +67,7 @@ void ParticleSystem::Spawn(float x, float y, float vx, float vy, float life, Uin
         p.r = r; p.g = g; p.b = b; p.size = size;
         p.dealsDamage = dealsDamage;
         p.persistent = persistent;
+        p.visual = visual;
         p.resting = false;
         p.active = true;
     };
@@ -175,7 +176,7 @@ void ParticleSystem::Update(float deltaTime, TileMap& tiles, PixelTerrain& terra
             // tunnelled its center into the surface (ty solid). Without the
             // second check, a fast particle that lands with its center a
             // single pixel into a solid row keeps falling past it.
-            if (terrain.IsSolid(tx, ty) || terrain.IsSolid(tx, ty + 1))
+            if (!p.visual && (terrain.IsSolid(tx, ty) || terrain.IsSolid(tx, ty + 1)))
             {
                 p.resting = true;
                 restingParticles_.push_back(p);
@@ -192,7 +193,7 @@ void ParticleSystem::Update(float deltaTime, TileMap& tiles, PixelTerrain& terra
         // so the deposit loop relocates it to the bottom row instead of it
         // being silently dropped.
         const int tyNow = static_cast<int>((p.y + p.size / 2.0f) / scale);
-        if (tyNow >= terrainH)
+        if (!p.visual && tyNow >= terrainH)
         {
             p.resting = true;
             restingParticles_.push_back(p);

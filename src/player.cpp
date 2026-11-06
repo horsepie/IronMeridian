@@ -1,4 +1,5 @@
 #include "player.h"
+#include "decorations.h"
 
 #include <SDL3/SDL.h>
 #include <cmath>
@@ -10,6 +11,9 @@ namespace {
     constexpr float kHooverRate = 100.0f;
     constexpr float kFuelPerPixel = 2.0f;           // 50 pixels = full base bar
     constexpr float kOverchargeDuration = 10.0f;
+
+    // One-shot white damage flash timer (file scope so Player's size is stable).
+    float g_hitFlash = 0.0f;
     constexpr float kOverchargeMultiplier = 2.0f;   // 100 -> 200
     constexpr float kOverchargeCooldown = 5.0f;
 }
@@ -36,6 +40,11 @@ Player::~Player()
     {
         SDL_DestroyTexture(texture_);
         texture_ = nullptr;
+    }
+    if (whiteTex_ != nullptr)
+    {
+        SDL_DestroyTexture(whiteTex_);
+        whiteTex_ = nullptr;
     }
     if (armTexture_ != nullptr)
     {
@@ -97,6 +106,10 @@ bool Player::LoadTexture(SDL_Renderer* renderer, const std::string& path)
         }
         frameWidth_ = halfW;
         frameHeight_ = halfH;
+
+        // White silhouette for the one-frame damage flash.
+        if (whiteTex_ != nullptr) { SDL_DestroyTexture(whiteTex_); whiteTex_ = nullptr; }
+        whiteTex_ = MakeWhiteSilhouette(renderer, texture_);
     }
     return true;
 #else
@@ -125,8 +138,13 @@ bool Player::LoadArmTexture(SDL_Renderer* renderer, const std::string& path)
 
 static bool PixelsSolid(PixelTerrain& terrain, const SDL_FRect& bounds)
 {
-    // Ignores settled debris (loose_). Map terrain still blocks.
-    return terrain.RectSolidNonLoose(bounds.x + 2.0f, bounds.y + 2.0f, bounds.w - 4.0f, bounds.h - 4.0f);
+    // Settled debris (loose_) and solid props both count as ground; map terrain
+    // always blocks.
+    if (PropSolidAt(bounds.x + 2.0f, bounds.y + 2.0f, bounds.w - 4.0f, bounds.h - 4.0f))
+    {
+        return true;
+    }
+    return terrain.RectSolid(bounds.x + 2.0f, bounds.y + 2.0f, bounds.w - 4.0f, bounds.h - 4.0f);
 }
 
 bool Player::OverlapsSolid(PixelTerrain& terrain) const
@@ -158,35 +176,27 @@ void Player::HandleInput(const PlayerInput& input, float deltaTime)
         jumpPending_ = true;
     }
 
-    // Shield
-    shielding_ = input.shield;
-
-    // Hold-to-suck. UpdateHoover() resets hooverAccum_ when hooverMode_ is
-    // false, so no accumulator housekeeping is needed here.
-    hooverMode_ = input.hoover;
-
-    // Weapon select
-    if (input.weaponSelect == 1) weapon_ = 0;
-    if (input.weaponSelect == 2) weapon_ = 1;
-    if (input.weaponSelect == 3) weapon_ = 2;
+    // Hoover is stubbed out for now: it no longer vacuums debris or refuels,
+    // so the hoover-fed boost/overcharge power path is disabled.
+    hooverMode_ = false;
 
     // Previously these were hard-coded to 0.016s per frame, which made dash and fire rate run
     // 2.4x faster on a 144 Hz display than on 60 Hz.
     dashCooldown_  -= deltaTime;
     shootCooldown_ -= deltaTime;
-    punchCooldown_ -= deltaTime;
     if (dashCooldown_  < 0.0f) dashCooldown_  = 0.0f;
     if (shootCooldown_ < 0.0f) shootCooldown_ = 0.0f;
-    if (punchCooldown_ < 0.0f) punchCooldown_ = 0.0f;
 
-    // Dash trigger
-    if (input.dash && dashCooldown_ <= 0.0f && dashTimer_ <= 0.0f)
+    // Dash trigger (needs more than half the shared boost meter; drains it).
+    if (input.dash && dashCooldown_ <= 0.0f && dashTimer_ <= 0.0f && fuel_ > 50.0f)
     {
         float inputX = lastInput_.moveX;
         float dir = (inputX != 0.0f) ? inputX : ((aimX_ > position_.x) ? 1.0f : -1.0f);
-        dashTimer_ = 0.09f;
+        dashTimer_ = 0.12f;
         dashCooldown_ = 0.7f;
-        velocity_.x = dir * maxSpeed_ * 2.2f;
+        dashHitWall_ = false;
+        fuel_ = 0.0f;
+        velocity_.x = dir * maxSpeed_ * 2.4f;
         velocity_.y = 0.0f;
     }
 }
@@ -227,16 +237,6 @@ void Player::UpdateDash(float deltaTime)
     }
 }
 
-void Player::UpdateShield(float deltaTime)
-{
-    ApplyHorizontalMovement(lastInput_.moveX, deltaTime);
-}
-
-void Player::UpdateMelee(float deltaTime)
-{
-    ApplyHorizontalMovement(lastInput_.moveX, deltaTime);
-}
-
 void Player::SetHooverMode(bool on)
 {
     hooverMode_ = on;
@@ -245,6 +245,11 @@ void Player::SetHooverMode(bool on)
 
 void Player::UpdateOvercharge(float deltaTime)
 {
+    // Overcharge / boost-to-power is disabled for now (it was fed by hoovering,
+    // which is stubbed out). Basic hover boost and ground fuel regen still work.
+    (void)deltaTime;
+    return;
+
     if (overchargeCooldown_ > 0.0f)
     {
         overchargeCooldown_ -= deltaTime;
@@ -340,10 +345,6 @@ void Player::ApplyHorizontalMovement(float inputX, float deltaTime)
     }
 
     float targetSpeed = inputX * maxSpeed_;
-    if (shielding_)
-    {
-        targetSpeed *= 0.4f;
-    }
 
     const float dt = deltaTime;
     if (inputX != 0.0f)
@@ -389,8 +390,6 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
         case PlayerState::Fall:   UpdateFall(deltaTime); break;
         case PlayerState::Hover:  UpdateHover(deltaTime); break;
         case PlayerState::Dash:   UpdateDash(deltaTime); break;
-        case PlayerState::Shield: UpdateShield(deltaTime); break;
-        case PlayerState::Melee:  UpdateMelee(deltaTime); break;
         case PlayerState::Dead:   break;
     }
 
@@ -407,21 +406,45 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
                     colliderW_, colliderH_};
     if (PixelsSolid(terrain, cbounds))
     {
-        // PixelsSolid now uses RectSolidNonLoose, so settled debris does not
-        // block here — only map terrain blocks.
-        const int impactPower = static_cast<int>(std::abs(effX) / 100.0f);
-        if (impactPower >= 3)
+        if (dashTimer_ > 0.0f) dashHitWall_ = true;
+        // Auto step-up: when grounded and blocked horizontally, try lifting the
+        // collider a little (1px at a time, up to kStepHeight) so small debris
+        // piles and single-pixel lips can be walked over without jumping. If a
+        // raised position is clear, keep the horizontal move and the lift.
+        bool stepped = false;
+        if (grounded_)
         {
-            TerrainCarve tc{};
-            tc.cx = static_cast<int>(position_.x + size_.x / 2.0f);
-            tc.cy = static_cast<int>(position_.y + size_.y / 2.0f);
-            tc.radius = 6;
-            tc.power = impactPower;
-            pendingCarves.push_back(tc);
+            constexpr float kStepHeight = 8.0f;
+            const float baseX = position_.x + (size_.x - colliderW_) / 2.0f;
+            const float baseY = position_.y + size_.y - colliderH_;
+            for (float s = 1.0f; s <= kStepHeight; s += 1.0f)
+            {
+                SDL_FRect test{baseX, baseY - s, colliderW_, colliderH_};
+                if (!PixelsSolid(terrain, test))
+                {
+                    position_.y -= s;
+                    stepped = true;
+                    break;
+                }
+            }
         }
 
-        position_.x -= effX * deltaTime;
-        velocity_.x = 0.0f;
+        if (!stepped)
+        {
+            const int impactPower = static_cast<int>(std::abs(effX) / 100.0f);
+            if (impactPower >= 3)
+            {
+                TerrainCarve tc{};
+                tc.cx = static_cast<int>(position_.x + size_.x / 2.0f);
+                tc.cy = static_cast<int>(position_.y + size_.y / 2.0f);
+                tc.radius = 6;
+                tc.power = impactPower;
+                pendingCarves.push_back(tc);
+            }
+
+            position_.x -= effX * deltaTime;
+            velocity_.x = 0.0f;
+        }
     }
 
     // Vertical
@@ -448,8 +471,8 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
     // Previously the game used "reduced gravity" (hoverGravity_ = 220),
     // which only slows the descent — the player still accelerates down
     // after a brief apex. This version actively rises while fuel remains.
-    constexpr float kHoverTargetSpeed = -180.0f;   // negative = upward
-    constexpr float kHoverThrust      = 1500.0f;   // upward accel
+    constexpr float kHoverTargetSpeed = -300.0f;   // negative = upward
+    constexpr float kHoverThrust      = 3200.0f;   // upward accel
     if (hovering)
     {
         if (velocity_.y > kHoverTargetSpeed)
@@ -494,28 +517,26 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
     // around cannot push the bar past 100%. The check is "fill only" — it
     // never clamps fuel *down*, so hoover-earned overflow is preserved when
     // the player lands and stands still.
+    // Shared boost meter: refills over time; flash when it tops out.
+    if (fuelFlash_ > 0.0f) fuelFlash_ -= deltaTime;
     if (grounded_ && fuel_ < 100.0f)
     {
-        fuel_ += 30.0f * deltaTime;
-        if (fuel_ > 100.0f) fuel_ = 100.0f;
+        fuel_ += 60.0f * deltaTime;
+        if (fuel_ >= 100.0f)
+        {
+            fuel_ = 100.0f;
+            fuelFlash_ = 0.6f;
+        }
     }
 
     // World bounds
     if (position_.x < 0) position_.x = 0;
     if (position_.y < 0) position_.y = 0;
 
-    // State machine transition (priority: Dead, Dash, Melee, Shield, Hover, Jump/Fall, Run/Idle)
+    // State machine transition (priority: Dead, Dash, Hover, Jump/Fall, Run/Idle)
     if (dashTimer_ > 0.0f)
     {
         ChangeState(PlayerState::Dash);
-    }
-    else if (weapon_ == 2 && punchCooldown_ > 0.4f)
-    {
-        ChangeState(PlayerState::Melee);
-    }
-    else if (shielding_)
-    {
-        ChangeState(PlayerState::Shield);
     }
     else if (hovering)
     {
@@ -579,6 +600,11 @@ void Player::Update(float deltaTime, PixelTerrain& terrain, std::vector<Projecti
     {
         invuln_ -= deltaTime;
     }
+    if (g_hitFlash > 0.0f)
+    {
+        g_hitFlash -= deltaTime;
+        if (g_hitFlash < 0.0f) g_hitFlash = 0.0f;
+    }
 
     // Dash timer friction override handled in handle input
 
@@ -592,86 +618,8 @@ void Player::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
     SDL_FRect rect{Snap2(position_.x - cameraX), Snap2(position_.y - cameraY),
                    EvenSize(size_.x), EvenSize(size_.y)};
 
-#ifdef HAVE_SDL_IMAGE
-    if (texture_ != nullptr)
-    {
-        // Flash red during invulnerability. SDL_SetTextureColorMod multiplies
-        // the sprite in-place, so the player stays fully visible (position
-        // readable) while clearly reacting to damage. Restore the mod after
-        // drawing so it does not leak into subsequent draws of this texture.
-        const bool redFlash =
-            invuln_ > 0.0f && (static_cast<int>(invuln_ * 20.0f) % 2 == 0);
-        if (redFlash)
-        {
-            SDL_SetTextureColorMod(texture_, 255, 80, 80);
-        }
-        SDL_FRect src{static_cast<float>(frame_ * frameWidth_), 0.0f,
-                     static_cast<float>(frameWidth_), static_cast<float>(frameHeight_)};
-        SDL_FlipMode flip = facingLeft_ ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
-        // Honour alpha so transparent margins don't paint over the terrain.
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_RenderTextureRotated(renderer, texture_, &src, &rect, 0.0, nullptr, flip);
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-        if (redFlash)
-        {
-            SDL_SetTextureColorMod(texture_, 255, 255, 255);
-        }
-    }
-    else
-#endif
-    {
-        // Fallback path (no texture loaded): same flash pattern, but the
-        // rectangle is drawn red instead of hidden. Matches the textured
-        // path's tint-visibility tradeoff.
-        if (invuln_ > 0.0f && static_cast<int>(invuln_ * 20.0f) % 2 == 0)
-        {
-            SDL_SetRenderDrawColor(renderer, 255, 60, 60, 255);
-        }
-        else
-        {
-            SDL_SetRenderDrawColor(renderer, 60, 180, 220, 255);
-        }
-        SDL_RenderFillRect(renderer, &rect);
-    }
-
-    // Shield
-    if (shielding_)
-    {
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer, 120, 200, 255, 120);
-        SDL_FRect shieldRect{rect.x - 6, rect.y - 6, rect.w + 12, rect.h + 12};
-        SDL_RenderRect(renderer, &shieldRect);
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-    }
-
-    // Hoover / overcharge aura.
-    if (hooverMode_ || overchargeTimer_ > 0.0f)
-    {
-        const Uint64 ticks = SDL_GetTicks();
-        const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ticks) * 0.008f);
-        const Uint8 alpha = static_cast<Uint8>(80 + 60 * pulse);
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        if (overchargeTimer_ > 0.0f)
-        {
-            // Overcharge pulse: magenta.
-            SDL_SetRenderDrawColor(renderer, 220, 100, 255, alpha);
-        }
-        else if (fuel_ >= maxFuel_ * 2.0f)
-        {
-            // Hoover with fuel at the hard cap: amber, "you're wasting fuel".
-            SDL_SetRenderDrawColor(renderer, 255, 190, 80, alpha);
-        }
-        else
-        {
-            // Hoover, fuel has room: cyan.
-            SDL_SetRenderDrawColor(renderer, 100, 200, 255, alpha);
-        }
-        SDL_FRect aura{rect.x - 8, rect.y - 8, rect.w + 16, rect.h + 16};
-        SDL_RenderRect(renderer, &aura);
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-    }
-
     // Dashed laser sight from the head to the raycast endpoint (set by Game).
+    // Drawn before the sprite so it sits behind the player.
     {
         const Vec2 head = GetHeadPos();
         const float hx = head.x;
@@ -713,6 +661,106 @@ void Player::Render(SDL_Renderer* renderer, float cameraX, float cameraY) const
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
         }
     }
+
+#ifdef HAVE_SDL_IMAGE
+    if (texture_ != nullptr)
+    {
+        // Flash red during invulnerability. SDL_SetTextureColorMod multiplies
+        // the sprite in-place, so the player stays fully visible (position
+        // readable) while clearly reacting to damage. Restore the mod after
+        // drawing so it does not leak into subsequent draws of this texture.
+        SDL_FRect src{static_cast<float>(frame_ * frameWidth_), 0.0f,
+                     static_cast<float>(frameWidth_), static_cast<float>(frameHeight_)};
+        SDL_FlipMode flip = facingLeft_ ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+        // Honour alpha so transparent margins don't paint over the terrain.
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_RenderTextureRotated(renderer, texture_, &src, &rect, 0.0, nullptr, flip);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    }
+    else
+#endif
+    {
+        // Fallback path (no texture loaded): same flash pattern, but the
+        // rectangle is drawn red instead of hidden. Matches the textured
+        // path's tint-visibility tradeoff.
+        if (invuln_ > 0.0f && static_cast<int>(invuln_ * 20.0f) % 2 == 0)
+        {
+            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+        }
+        else
+        {
+            SDL_SetRenderDrawColor(renderer, 60, 180, 220, 255);
+        }
+        SDL_RenderFillRect(renderer, &rect);
+    }
+
+    // Hoover / overcharge aura.
+    if (hooverMode_ || overchargeTimer_ > 0.0f)
+    {
+        const Uint64 ticks = SDL_GetTicks();
+        const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ticks) * 0.008f);
+        const Uint8 alpha = static_cast<Uint8>(80 + 60 * pulse);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        if (overchargeTimer_ > 0.0f)
+        {
+            // Overcharge pulse: magenta.
+            SDL_SetRenderDrawColor(renderer, 220, 100, 255, alpha);
+        }
+        else if (fuel_ >= maxFuel_ * 2.0f)
+        {
+            // Hoover with fuel at the hard cap: amber, "you're wasting fuel".
+            SDL_SetRenderDrawColor(renderer, 255, 190, 80, alpha);
+        }
+        else
+        {
+            // Hoover, fuel has room: cyan.
+            SDL_SetRenderDrawColor(renderer, 100, 200, 255, alpha);
+        }
+        SDL_FRect aura{rect.x - 8, rect.y - 8, rect.w + 16, rect.h + 16};
+        SDL_RenderRect(renderer, &aura);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    }
+}
+
+void Player::RenderFlash(SDL_Renderer* renderer, float cameraX, float cameraY) const
+{
+#ifdef HAVE_SDL_IMAGE
+    if (whiteTex_ == nullptr) return;
+    const SDL_FRect rect{Snap2(position_.x - cameraX), Snap2(position_.y - cameraY),
+                         EvenSize(size_.x), EvenSize(size_.y)};
+    const SDL_FRect src{static_cast<float>(frame_ * frameWidth_), 0.0f,
+                        static_cast<float>(frameWidth_), static_cast<float>(frameHeight_)};
+    const SDL_FlipMode flip = facingLeft_ ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_RenderTextureRotated(renderer, whiteTex_, &src, &rect, 0.0f, nullptr, flip);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+#else
+    (void)renderer; (void)cameraX; (void)cameraY;
+#endif
+}
+
+void Player::RenderGhost(SDL_Renderer* renderer, float cameraX, float cameraY,
+                         float worldX, float worldY, int frame, bool facingLeft,
+                         float alpha) const
+{
+#ifdef HAVE_SDL_IMAGE
+    if (texture_ == nullptr || alpha <= 0.0f) return;
+    const SDL_FRect rect{Snap2(worldX - cameraX), Snap2(worldY - cameraY),
+                         EvenSize(size_.x), EvenSize(size_.y)};
+    const SDL_FRect src{static_cast<float>(frame * frameWidth_), 0.0f,
+                        static_cast<float>(frameWidth_), static_cast<float>(frameHeight_)};
+    const SDL_FlipMode flip = facingLeft ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+    SDL_SetTextureColorMod(texture_, 80, 140, 210);
+    SDL_SetTextureAlphaMod(texture_, static_cast<Uint8>(alpha * 255.0f));
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+    SDL_RenderTextureRotated(renderer, texture_, &src, &rect, 0.0f, nullptr, flip);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    SDL_SetTextureColorMod(texture_, 255, 255, 255);
+    SDL_SetTextureAlphaMod(texture_, 255);
+#else
+    (void)renderer; (void)cameraX; (void)cameraY; (void)worldX; (void)worldY;
+    (void)frame; (void)facingLeft; (void)alpha;
+#endif
 }
 
 bool Player::ConsumeFootstepTrigger()
@@ -731,13 +779,19 @@ bool Player::ConsumeJumpTrigger()
 
 void Player::TakeDamage(int amount)
 {
-    if (invuln_ > 0.0f || shielding_)
+    if (invuln_ > 0.0f)
     {
         return;
     }
     health_ -= amount;
     if (health_ < 0) health_ = 0;
     invuln_ = 0.8f;
+    g_hitFlash = 0.06f;   // single one-shot white flash
+}
+
+bool Player::IsWhiteFlashing() const
+{
+    return g_hitFlash > 0.0f;
 }
 
 void Player::Heal(int amount)
@@ -755,6 +809,16 @@ void Player::AddAmmo(int amount)
 void Player::PowerUpWeapon()
 {
     if (weaponLevel_ < 3) weaponLevel_++;
+}
+
+void Player::SetStats(int health, int maxHealth, int ammo, float fuel, float maxFuel, int weaponLevel)
+{
+    health_ = health;
+    maxHealth_ = maxHealth;
+    ammo_ = ammo;
+    fuel_ = fuel;
+    maxFuel_ = maxFuel;
+    weaponLevel_ = weaponLevel;
 }
 
 bool Player::FirePrimary(ProjectilePool& pool, float aimX, float aimY)
@@ -778,48 +842,23 @@ bool Player::FirePrimary(ProjectilePool& pool, float aimX, float aimY)
     cx += dx * muzzle;
     cy += dy * muzzle;
 
-    if (weapon_ == 0)
+    // Vulcan: spread of bullets that scales with weapon level.
+    float speed = 480.0f + weaponLevel_ * 40.0f;
+    int dmg = 4 + weaponLevel_ * 2;
+    int bullets = weaponLevel_;
+    bool fired = false;
+    for (int i = 0; i < bullets; ++i)
     {
-        float speed = 480.0f + weaponLevel_ * 40.0f;
-        int dmg = 4 + weaponLevel_ * 2;
-        int bullets = weaponLevel_;
-        bool fired = false;
-        for (int i = 0; i < bullets; ++i)
+        float spread = (i - (bullets - 1) / 2.0f) * 0.08f;
+        float a = std::atan2(dy, dx) + spread;
+        if (pool.Acquire(cx, cy, std::cos(a) * speed, std::sin(a) * speed, dmg, true, ProjectileType::Bullet) != nullptr)
         {
-            float spread = (i - (bullets - 1) / 2.0f) * 0.08f;
-            float a = std::atan2(dy, dx) + spread;
-            if (pool.Acquire(cx, cy, std::cos(a) * speed, std::sin(a) * speed, dmg, true, ProjectileType::Bullet) != nullptr)
-            {
-                fired = true;
-            }
+            fired = true;
         }
-        if (!fired) return false;
-        shootCooldown_ = 0.18f;
-        return true;
     }
-    else if (weapon_ == 1)
-    {
-        float speed = 700.0f;
-        if (pool.Acquire(cx, cy, dx * speed, dy * speed, 2, true, ProjectileType::Laser) == nullptr)
-        {
-            return false;
-        }
-        shootCooldown_ = 0.05f;
-        return true;
-    }
-    else if (weapon_ == 2)
-    {
-        if (punchCooldown_ > 0.0f) return false;
-        // punch as short-range projectile
-        if (pool.Acquire(cx + dx * 20.0f, cy + dy * 20.0f, dx * 120.0f, dy * 120.0f, 25 + weaponLevel_ * 10, true, ProjectileType::Bullet) == nullptr)
-        {
-            return false;
-        }
-        punchCooldown_ = 0.45f;
-        shootCooldown_ = 0.45f;
-        return true;
-    }
-    return false;
+    if (!fired) return false;
+    shootCooldown_ = 0.18f;
+    return true;
 }
 
 bool Player::FireMissile(ProjectilePool& pool, float aimX, float aimY)

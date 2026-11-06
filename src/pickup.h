@@ -25,4 +25,5 @@ private:
     PickupType type_ = PickupType::Health;
     float bobPhase_ = 0.0f;
     float baseY_ = 0.0f;
+    float baseX_ = 0.0f;
 };

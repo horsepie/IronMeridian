@@ -9,6 +9,7 @@
 #include "entity.h"
 #include "particle.h"
 #include "audiomanager.h"
+#include "background.h"
 #include "pickup.h"
 #include "player.h"
 #include "pixelterrain.h"
@@ -17,10 +18,6 @@
 #include "tilemap.h"
 #include "levelgen.h"
 #include "editor.h"
-
-#ifdef HAVE_SDL_TTF
-#include <SDL3_ttf/SDL_ttf.h>
-#endif
 
 #ifdef HAVE_SDL_IMAGE
 #include <SDL3_image/SDL_image.h>
@@ -32,7 +29,7 @@ public:
     Game();
     ~Game();
 
-    bool Initialize(const std::string& configPath);
+    bool Initialize(const std::string& configPath, bool headless = false);
     void Run();
     void Shutdown();
 
@@ -53,9 +50,17 @@ private:
     bool LoadProceduralLevel();
     void ResetLevel();
     void RestartRun();
+    void AdvanceStage();
     void FlushEvents();
     void UpdateCamera(float deltaTime);
     void RenderHUD();
+    void RenderTitle();
+    bool BossOnScreen() const;
+    void RenderLighting();
+    void PlaceLamps();
+    void UpdateLamps(float deltaTime);
+    void EnemyDeathFX(float x, float y);
+    void BossDestroyedFX(float x, float y);
 
     bool ValidateLevel() const;
     bool ValidateFrame();
@@ -74,6 +79,7 @@ private:
 
     bool isRunning_ = false;
     bool fullscreen_ = true;
+    bool headless_ = false;
 
     std::string title_ = "Iron Meridian";
     int width_ = 640;
@@ -90,6 +96,7 @@ private:
 
     TileMap tileMap_;
     PixelTerrain pixelTerrain_;
+    BackgroundTerrain background_;
     Editor editor_;
 
     float cameraX_ = 0.0f;
@@ -111,10 +118,12 @@ private:
 
     enum class State
     {
+        Title,
         Playing,
         Paused,
         GameOver,
         Victory,
+        LevelCleared,
         Editing
     };
     State state_ = State::Playing;
@@ -138,6 +147,8 @@ private:
         // in addition to knockback. Bullet-hit "sparks" set this to false —
         // their Explosion event is purely visual.
         bool blastDamage = true;
+        // Dash explosions don't shove the player (they're the player's own move).
+        bool knockPlayer = true;
     };
     std::vector<GameEvent> eventQueue_;
 
@@ -172,11 +183,6 @@ private:
     bool gpJump_ = false;
     bool gpDash_ = false;
     bool gpShield_ = false;
-    int gpWeaponSelect_ = 0;
     bool gpPause_ = false;
     bool gpRestart_ = false;
-
-#ifdef HAVE_SDL_TTF
-    TTF_Font* font_ = nullptr;
-#endif
 };

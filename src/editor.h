@@ -2,10 +2,6 @@
 
 #include <SDL3/SDL.h>
 
-#ifdef HAVE_SDL_TTF
-#include <SDL3_ttf/SDL_ttf.h>
-#endif
-
 #include "tilemap.h"
 #include "pixelterrain.h"
 #include "entity.h"
@@ -22,7 +18,7 @@ public:
     void SetEditing(bool editing);
     bool IsEditing() const { return editing_; }
 
-    void SetRenderContext(SDL_Renderer* renderer, TTF_Font* font);
+    void SetRenderContext(SDL_Renderer* renderer);
     void SetWindowSize(int w, int h);
 
     // Handle an SDL event. Returns true if the event was consumed by the editor.
@@ -44,7 +40,6 @@ private:
     TileMap& tileMap_;
     PixelTerrain& terrain_;
     SDL_Renderer* renderer_;
-    TTF_Font* font_;
 
     int winW_ = 640;
     int winH_ = 360;

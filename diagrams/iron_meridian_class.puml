@@ -1,0 +1,161 @@
+@startuml IronMeridian_Architecture
+title Iron Meridian - Class Architecture (C++17 / SDL3, OOP)
+
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 35
+
+' ---- Application core ----------------------------------------------------
+class Game {
+  - window_ : SDL_Window*
+  - renderer_ : SDL_Renderer*
+  - state_ : State
+  - eventQueue_ : vector<GameEvent>
+  - score_ : int
+  - currentLevelIndex_ : int
+  + Initialize(configPath, headless) : bool
+  + Run()
+  + RunValidation(frames) : bool
+  - Update(dt)
+  - Render()
+  - FlushEvents()
+  - AdvanceStage()
+}
+
+class FileManager {
+  + LoadConfig(path) : bool
+  + LoadLevel(path) : bool
+}
+
+' ---- Level / world ------------------------------------------------------
+class LevelGenerator {
+  - rng_ : xorshift32
+  - rooms_ : vector<LevelRoom>
+  + Generate(seed) : vector<LevelRoom>
+}
+
+class TileMap {
+  - tiles_ : vector<Tile>
+  - entities_ : vector<EntitySpawn>
+  + LoadFromFile(path) : bool
+  + GetEntities() : vector<EntitySpawn>&
+}
+
+class PixelTerrain {
+  - solid_ : vector<uint8_t>
+  - loose_ : vector<uint8_t>
+  - hardness_ : vector<uint8_t>
+  - color_ : vector<Uint32>
+  + InitFromTileMap(map, renderer, scale, collapse, theme)
+  + Carve(shape, cx, cy, radius, power)
+  + CollapseAllUnsupported(radius) : vector<DebrisSpawn>
+}
+
+class BackgroundTerrain {
+  + Render(cameraX, theme)
+}
+
+' ---- Entities -----------------------------------------------------------
+abstract class Entity {
+  # position : Vec2
+  # velocity : Vec2
+  # health : int
+  + Update(dt, terrain, ...) 
+  + Render(renderer)
+}
+
+class Player {
+  - state_ : PlayerState
+  - fuel_ : float
+  - weapon_ : WeaponType
+  + HandleInput(input)
+  + Update(dt, terrain, projectiles, carves)
+  + Hoover(debris)
+}
+
+class Enemy {
+  - type_ : EnemyType
+  - aiState_ : AIState
+  + Update(dt, player, terrain, carves)
+}
+
+class Projectile {
+  - type_ : ProjectileType
+  - active_ : bool
+  + Update(dt, terrain)
+}
+
+class Pickup {
+  - type_ : PickupType
+  + Collect(player)
+}
+
+' ---- Subsystems ---------------------------------------------------------
+class ProjectilePool {
+  - slots_ : vector<Projectile>
+  + Spawn(...) : Projectile*
+  + GetAll() : vector<Projectile>&
+}
+
+class ParticleSystem {
+  - particles_ : vector<Particle>
+  - explosions_ : vector<Explosion>
+  + EmitExplosion(x, y, count)
+  + Update(dt)
+}
+
+class AudioManager {
+  - sounds_ : map<string, Sound>
+  + Load(path) : bool
+  + Play(name, volume, pitch)
+}
+
+class Editor {
+  - tool_ : Tool
+  - commands_ : vector<Command>
+  + HandleInput()
+  + Render()
+}
+
+' ---- Relationships ------------------------------------------------------
+Game *-- LevelGenerator
+Game *-- TileMap
+Game *-- PixelTerrain
+Game *-- BackgroundTerrain
+Game *-- ProjectilePool
+Game *-- ParticleSystem
+Game *-- AudioManager
+Game *-- Editor
+Game *-- Player
+Game o-- Enemy
+Game ..> FileManager
+
+LevelGenerator ..> TileMap : builds
+TileMap ..> PixelTerrain : InitFromTileMap
+Editor ..> TileMap : edits
+Editor ..> Game : SyncEditorToGame
+
+Entity <|-- Player
+Entity <|-- Enemy
+Entity <|-- Projectile
+Entity <|-- Pickup
+
+ProjectilePool o-- Projectile : pools
+Player ..> ProjectilePool : spawns
+Enemy ..> ProjectilePool : spawns
+Player ..> ParticleSystem : emits
+Enemy ..> ParticleSystem : emits
+
+note right of Game
+  Game programming patterns
+  (Robert Nystrom):
+  * State      -> Player::state_, Game::state_
+  * Object Pool-> ProjectilePool, ParticleSystem
+  * Event Queue-> Game::eventQueue_
+  * Component  -> Weapon / Health / PhysicsBody
+  * Factory    -> LevelGenerator, spawners
+end note
+
+@enduml

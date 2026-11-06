@@ -7,13 +7,11 @@
 
 namespace {
 
-struct Room
-{
-    int x = 0;
-    int y = 0;
-    int w = 0;
-    int h = 0;
-};
+using Room = LevelRoom;
+
+// Rooms from the most recent Generate() (file-scope so the generator's size,
+// and therefore Game's layout, stays fixed).
+std::vector<LevelRoom> g_rooms;
 
 void SetTile(TileMap& map, int tx, int ty, int type, int hardness)
 {
@@ -148,8 +146,22 @@ void LevelGenerator::Generate(TileMap& map, uint32_t seed, int difficulty)
         cx += rw + 4 + Rnd(6);
     }
 
-    // Side branches: rooms above/below the spine, some dead-end loot rooms.
+    // The last spine room is the boss arena: at the end of the main path and
+    // large enough for the 64x64 boss. Enlarge it before side branches so they
+    // still avoid overlapping it.
     const std::size_t spineCount = rooms.size();
+    {
+        Room& last = rooms.back();
+        int nw = std::max(last.w, 12);
+        int nh = std::max(last.h, 9);
+        if (last.x + nw > W - 2) nw = W - 2 - last.x;
+        if (last.y + nh > H - 2) nh = H - 2 - last.y;
+        Room arena{last.x, last.y, nw, nh};
+        CarveRect(map, arena);
+        last = arena;
+    }
+
+    // Side branches: rooms above/below the spine, some dead-end loot rooms.
     for (std::size_t i = 1; i < spineCount; ++i)
     {
         if (Rnd(100) >= 55) continue;
@@ -181,25 +193,30 @@ void LevelGenerator::Generate(TileMap& map, uint32_t seed, int difficulty)
     for (std::size_t i = 1; i < rooms.size(); ++i)
     {
         const Room& r = rooms[i];
-        const bool bossRoom = (i + 1 == rooms.size());
+        // Boss waits in the last spine room (the main-path end), not a side room.
+        const bool bossRoom = (i == spineCount - 1);
         if (bossRoom)
         {
             map.GetEntitiesRef().push_back(
                 {EntityType::Boss, r.x + r.w / 2, r.y + r.h - 1});
         }
 
-        const int count = 1 + Rnd(3) + difficulty;
-        for (int e = 0; e < count; ++e)
+        // The boss room is a clean duel: no other enemies (pickups still spawn).
+        if (!bossRoom)
         {
-            const int ex = r.x + 1 + Rnd(std::max(1, r.w - 2));
-            const int ey = r.y + 1 + Rnd(std::max(1, r.h - 2));
-            EntityType type;
-            const int roll = Rnd(10);
-            if (i > rooms.size() / 2 && roll < 2) type = EntityType::Tank;
-            else if (roll < 4) type = EntityType::Turret;
-            else if (roll < 6) type = EntityType::Drone;
-            else type = EntityType::Soldier;
-            map.GetEntitiesRef().push_back({type, ex, ey});
+            const int count = 1 + Rnd(3) + difficulty;
+            for (int e = 0; e < count; ++e)
+            {
+                const int ex = r.x + 1 + Rnd(std::max(1, r.w - 2));
+                const int ey = r.y + 1 + Rnd(std::max(1, r.h - 2));
+                EntityType type;
+                const int roll = Rnd(10);
+                if (i > rooms.size() / 2 && roll < 2) type = EntityType::Tank;
+                else if (roll < 4) type = EntityType::Turret;
+                else if (roll < 6) type = EntityType::Drone;
+                else type = EntityType::Soldier;
+                map.GetEntitiesRef().push_back({type, ex, ey});
+            }
         }
 
         if (Rnd(100) < 60)
@@ -213,4 +230,11 @@ void LevelGenerator::Generate(TileMap& map, uint32_t seed, int difficulty)
             map.GetEntitiesRef().push_back({pt, px, py});
         }
     }
+
+    g_rooms = rooms;
+}
+
+const std::vector<LevelRoom>& GetGeneratedRooms()
+{
+    return g_rooms;
 }
