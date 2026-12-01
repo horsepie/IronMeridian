@@ -2,8 +2,8 @@
 
 ## Repository and Video
 - Public GitHub repo: https://github.com/horsepie/IronMeridian
-- Demo video (max 10 min, 1080p, unlisted YouTube): **[ADD YOUTUBE LINK HERE]**
-  - It's me talking through this report plus a full playthrough, face on camera for the whole thing.
+- Demo video (max 10 min, 1080p, unlisted YouTube): https://youtu.be/8ETVzKGwwzU
+  - It's me talking through this report plus a full playthrough
 
 ## Week 2 Proposal and Deviations
 My Week 2 proposal is in `proposal.md`. The game still does the core stuff I promised
